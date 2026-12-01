@@ -1,0 +1,106 @@
+# Development-grade Postgres. In production use a managed database (RDS, Cloud SQL, Azure
+# Database) and point each service's DB_URL at it; the database-per-service layout stays the same.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+data:
+  init-databases.sh: |
+    #!/bin/bash
+    set -euo pipefail
+    create_db() {
+      psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres \
+        -v db="$1" -v usr="$2" -v pwd="$3" <<'SQL'
+    CREATE ROLE :"usr" LOGIN PASSWORD :'pwd';
+    CREATE DATABASE :"db" OWNER :"usr";
+    REVOKE ALL ON DATABASE :"db" FROM PUBLIC;
+    SQL
+    }
+    create_db authdb auth_user "${AUTH_DB_PASSWORD}"
+    create_db productdb product_user "${PRODUCT_DB_PASSWORD}"
+    create_db inventorydb inventory_user "${INVENTORY_DB_PASSWORD}"
+    create_db orderdb order_user "${ORDER_DB_PASSWORD}"
+    create_db notificationdb notification_user "${NOTIFICATION_DB_PASSWORD}"
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+        tier: data
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        fsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: postgres:17.12-alpine
+          ports:
+            - name: postgres
+              containerPort: 5432
+          envFrom:
+            - secretRef:
+                name: shop-secrets
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+            - name: run
+              mountPath: /var/run/postgresql
+      volumes:
+        - name: init
+          configMap:
+            name: postgres-init
+            defaultMode: 0555
+        - name: run
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 5Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  selector:
+    app: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres

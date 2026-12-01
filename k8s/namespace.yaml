@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shop
+  labels:
+    # Reject pods that run as root or request extra privileges.
+    pod-security.kubernetes.io/enforce: restricted
