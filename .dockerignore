@@ -1,0 +1,12 @@
+**/target
+.git
+.github
+.idea
+.vscode
+*.iml
+k8s
+infra
+scripts
+secrets
+.env
+*.md

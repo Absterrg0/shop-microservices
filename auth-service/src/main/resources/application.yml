@@ -1,0 +1,65 @@
+server:
+  port: 8081
+  shutdown: graceful
+
+spring:
+  application:
+    name: auth-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/authdb}
+    username: ${DB_USERNAME:auth_user}
+    password: ${DB_PASSWORD:auth_pass}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+app:
+  jwt:
+    issuer: ${JWT_ISSUER:http://auth-service}
+    audience: shop-api
+    access-token-ttl: ${JWT_TTL:1h}
+    # Set APP_JWT_PRIVATE_KEY_LOCATION and APP_JWT_PUBLIC_KEY_LOCATION (e.g. file:/run/secrets/jwt-private.pem)
+    # to use a fixed key pair. Unset, the service generates a key pair at startup.
+  admin:
+    username: ${ADMIN_USERNAME:admin}
+    email: ${ADMIN_EMAIL:admin@shop.local}
+    password: ${ADMIN_PASSWORD:}
+  service-clients:
+    - client-id: order-service
+      client-secret: ${ORDER_SERVICE_CLIENT_SECRET:}
+      roles: [SERVICE]
+  security:
+    public-paths:
+      - /api/auth/register
+      - /api/auth/login
+      - /.well-known/jwks.json
+      - /oauth2/token
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    prefer-ip-address: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+    export:
+      zipkin:
+        enabled: ${ZIPKIN_ENABLED:false}
+        endpoint: ${ZIPKIN_URL:http://localhost:9411/api/v2/spans}

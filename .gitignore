@@ -1,0 +1,12 @@
+target/
+*.iml
+.idea/
+.vscode/
+.DS_Store
+
+# Local secrets
+.env
+secrets/
+k8s/secrets.env
+k8s/jwt-private.pem
+k8s/jwt-public.pem
