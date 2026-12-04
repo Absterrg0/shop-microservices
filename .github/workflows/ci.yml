@@ -40,6 +40,7 @@ jobs:
           - inventory-service
           - order-service
           - notification-service
+          - ops-service
     steps:
       - uses: actions/checkout@v7
       - name: Image name

@@ -47,6 +47,19 @@
   .flow span.done { background: #e2f6ea; color: var(--ok); }
   .flow span.fail { background: #fde8e6; color: var(--err); }
   .flow i { color: #a4abb8; font-style: normal; }
+  h4 { margin: 14px 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .chip { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 10px; background: #eef0f4; color: var(--muted); white-space: nowrap; }
+  .chip.ok { background: #e2f6ea; color: var(--ok); } .chip.warn { background: #fff3dc; color: var(--warn); }
+  .chip.bad { background: #fde8e6; color: var(--err); }
+  button.mini { padding: 2px 8px; font-size: 12.5px; }
+  button.danger { background: #fff; color: var(--err); border-color: #e7b3ad; }
+  .grid2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 18px; }
+  .notice { background: #f0f3ff; border: 1px solid #d5dcfb; color: #2d3a8c; padding: 8px 12px; border-radius: 8px; font-size: 14px; }
+  .breakers { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+  .breaker { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 13.5px; }
+  .events { font-size: 13px; color: var(--muted); max-height: 220px; overflow: auto; }
+  .events div { padding: 3px 0; border-bottom: 1px dashed var(--line); }
+  @media (max-width: 1000px) { .grid2 { grid-template-columns: 1fr; } }
   @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } .toc { display: none; } }
 </style>
 </head>
@@ -179,52 +192,69 @@
 
   <div class="demo">
     <h3>Circuit breaker: take inventory-service down</h3>
-    <p>Stop inventory-service in a terminal, then place orders. The first attempts retry and fail with 503 after a few seconds. Once enough calls fail, the circuit opens and orders fail at once instead of piling up threads.</p>
-    <code class="cmd" onclick="copyCmd(this)">kubectl -n shop scale deployment/inventory-service --replicas=0 && kubectl -n shop wait --for=delete pod -l app=inventory-service</code>
-    <div class="row" style="margin-top:8px"><button onclick="chaos(this)">Place 6 orders</button></div>
+    <p>Stop inventory-service, then place orders. The first attempts retry and fail with 503 after a few seconds. Once enough calls fail, the circuit opens and orders fail at once instead of piling up threads. Start it again and the circuit closes by itself. The buttons that stop and start the service need the admin login.</p>
+    <div class="row">
+      <button class="danger" onclick="setInventory(this, 0)">1. Stop inventory-service</button>
+      <button onclick="chaos(this)">2. Place 6 orders</button>
+      <button class="secondary" onclick="setInventory(this, 1)">3. Start inventory-service</button>
+      <button class="secondary" onclick="recover(this)">4. Retry until orders work again</button>
+    </div>
+    <div class="breakers" id="breakers"></div>
     <pre class="out" id="out-chaos"></pre>
-    <p>Bring it back, then wait for the circuit to close:</p>
-    <code class="cmd" onclick="copyCmd(this)">kubectl -n shop scale deployment/inventory-service --replicas=1</code>
-    <div class="row" style="margin-top:8px"><button onclick="recover(this)">Retry until orders work again</button>
-      <a id="promCb" target="_blank">Circuit breaker state in Prometheus</a></div>
     <pre class="out" id="out-recover"></pre>
+    <p>Live circuit state comes from order-service's metrics. History: <a id="promCb" target="_blank">circuit breaker state in Prometheus</a>.</p>
   </div>
 </section>
 
 <section id="deployment">
   <h2>5. Deployment</h2>
-  <p class="lead">One multi-stage Dockerfile builds every service into a small image that runs as a non-root user. Kubernetes runs them with health probes, resource limits, autoscaling, network policies and a TLS ingress. GitHub Actions runs the tests and publishes the images on every push. Click a command to copy it.</p>
+  <p class="lead">One multi-stage Dockerfile builds every service into a small image that runs as a non-root user. Kubernetes runs them with health probes, resource limits, autoscaling, network policies and a TLS ingress. GitHub Actions runs the tests and publishes the images on every push.</p>
 
   <div class="demo">
-    <h3>Everything running in the cluster</h3>
-    <code class="cmd" onclick="copyCmd(this)">kubectl -n shop get pods,svc,hpa,pdb,networkpolicy</code>
+    <h3>Live cluster</h3>
+    <p>This panel refreshes every 2 seconds. Each button calls ops-service, which calls the Kubernetes API. Its service account may only touch pods and deployments in this namespace. Every action shows the kubectl command that does the same thing.</p>
+    <div id="cluster-note" class="notice">Log in as admin (step 0) to see and control the cluster.</div>
+    <div id="cluster" style="display:none">
+      <div class="grid2">
+        <div><h4>Pods</h4><div id="pods"></div></div>
+        <div><h4>Deployments</h4><div id="deps"></div>
+          <h4>Autoscalers</h4><div id="hpas"></div></div>
+      </div>
+      <pre class="out" id="out-ops"></pre>
+      <div class="grid2">
+        <div><h4>Service registry (Eureka)</h4><div id="registry"></div></div>
+        <div><h4>Recent cluster events</h4><div class="events" id="events"></div></div>
+      </div>
+    </div>
   </div>
+
   <div class="demo">
-    <h3>Self-healing</h3>
-    <p>Delete a pod. Kubernetes starts a replacement, and it only gets traffic once its readiness probe passes.</p>
-    <code class="cmd" onclick="copyCmd(this)">kubectl -n shop delete pod -l app=product-service && kubectl -n shop get pods -w</code>
+    <h3>Things to try</h3>
+    <p><b>Self-healing.</b> Delete any pod above. Its Deployment starts a replacement at once, and the replacement only gets traffic after its readiness probe passes.</p>
+    <p><b>Scaling and service discovery.</b> Press + on product-service. The new pod appears, registers in the service registry, and the gateway starts sending it traffic with no config change.</p>
+    <p><b>Zero-downtime rollout.</b> Press Restart on order-service while placing orders. The new pod starts first, and the old one stops only once the new one is ready.</p>
+    <p><b>Stateful pods.</b> Delete postgres-0. The StatefulSet recreates it with the same name and the same disk, so no data is lost.</p>
   </div>
-  <div class="demo">
-    <h3>Scaling and service discovery</h3>
-    <p>Add a second product-service. It registers in <a id="eurekaLink" target="_blank">Eureka</a>, and the gateway starts sending it traffic with no config change.</p>
-    <code class="cmd" onclick="copyCmd(this)">kubectl -n shop scale deployment/product-service --replicas=2</code>
-  </div>
-  <div class="demo">
-    <h3>Zero-downtime rollout</h3>
-    <p>Pods are replaced one at a time. Each old pod drains before it stops.</p>
-    <code class="cmd" onclick="copyCmd(this)">kubectl -n shop rollout restart deployment/order-service && kubectl -n shop rollout status deployment/order-service</code>
-  </div>
+
   <div class="demo">
     <h3>Network policies</h3>
-    <p>Only the ingress controller may reach the gateway from outside the namespace. A pod in another namespace can't reach Postgres or any service directly. This command should time out:</p>
-    <code class="cmd" onclick="copyCmd(this)">kubectl run probe -n default --rm -i --restart=Never --image=busybox:1.37 -- wget -T 3 -qO- http://product-service.shop:8082/api/products</code>
+    <p>Starts two short-lived pods that make the same request to product-service. One runs inside the shop namespace, the other in an empty namespace next to it. The policies deny traffic into shop by default, so only the first gets an answer. Only the ingress controller may reach the gateway from outside.</p>
+    <div class="row"><button onclick="networkTest(this)">Run the network test</button></div>
+    <pre class="out" id="out-net"></pre>
   </div>
+
+  <div class="demo">
+    <h3>Least-privilege access to Kubernetes</h3>
+    <p>ops-service's Role covers pods, deployments, autoscalers and events in its own namespace, and nothing else. Here it asks Kubernetes for the cluster's system secrets, and Kubernetes refuses.</p>
+    <div class="row"><button onclick="rbacTest(this)">Ask for kube-system secrets</button></div>
+    <pre class="out" id="out-rbac"></pre>
+  </div>
+
   <div class="demo">
     <h3>Pod hardening</h3>
-    <p>The namespace enforces the restricted Pod Security Standard: no root, no privilege escalation, read-only root filesystem, all Linux capabilities dropped.</p>
+    <p>The namespace enforces the restricted Pod Security Standard: no root, no privilege escalation, read-only root filesystem, all Linux capabilities dropped. Kubernetes rejects any pod that asks for more.</p>
     <code class="cmd" onclick="copyCmd(this)">kubectl get ns shop --show-labels && kubectl -n shop get pod -l app=order-service -o jsonpath='{.items[0].spec.containers[0].securityContext}'</code>
   </div>
-</div>
 </section>
 
 </div>
@@ -234,21 +264,20 @@
 <script>
 const state = { token: null, user: null, adminToken: null, products: [], lastOrderId: null };
 
-// Dashboard links: on minikube the tools sit on sibling hostnames, with docker compose on local ports.
+// Dashboard links. docker compose publishes each tool on its own port. On Kubernetes they sit under paths of
+// this hostname, so a single public link serves everything. Eureka is linked only on the local cluster.
 const host = location.hostname;
-const tool = (name, port, path = '') => host.startsWith('shop.')
-  ? `${location.protocol}//${name}.${host.slice(5)}${path}` : `http://${host}:${port}${path}`;
-const links = {
-  Eureka: tool('eureka', 8761), Zipkin: tool('zipkin', 9411, '/zipkin/'),
-  Mailpit: tool('mailpit', 8025), Prometheus: tool('prometheus', 9090),
-};
+const compose = location.port === '8080';
+const links = compose
+  ? { Zipkin: `http://${host}:9411/zipkin/`, Mailpit: `http://${host}:8025/`, Prometheus: `http://${host}:9090/`, Eureka: `http://${host}:8761/` }
+  : { Zipkin: '/zipkin/', Mailpit: '/mailpit/', Prometheus: '/prometheus/' };
+if (!compose && host.startsWith('shop.')) links.Eureka = `${location.protocol}//eureka.${host.slice(5)}/`;
 document.getElementById('tools').innerHTML =
   Object.entries(links).map(([n, u]) => `<a href="${u}" target="_blank">${n}</a>`).join('');
 document.getElementById('mailLink').href = links.Mailpit;
 document.getElementById('zipkinLink').href = links.Zipkin;
-document.getElementById('eurekaLink').href = links.Eureka;
 document.getElementById('promCb').href = links.Prometheus +
-  '/query?g0.expr=' + encodeURIComponent('resilience4j_circuitbreaker_state{state="open"} == 1') + '&g0.tab=table';
+  'query?g0.expr=' + encodeURIComponent('resilience4j_circuitbreaker_state{state="open"} == 1') + '&g0.tab=table';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -292,6 +321,18 @@ function decode(token) {
   const [h, p] = token.split('.');
   return { header: part(h), payload: part(p) };
 }
+// Keeps the logins across a page reload, for this browser tab only.
+function saveSession() {
+  sessionStorage.setItem('shop-demo', JSON.stringify({ token: state.token, user: state.user, adminToken: state.adminToken }));
+  setSession();
+}
+function restoreSession() {
+  const saved = JSON.parse(sessionStorage.getItem('shop-demo') || '{}');
+  const live = t => t && decode(t).payload.exp * 1000 > Date.now() + 60000;
+  if (live(saved.token)) { state.token = saved.token; state.user = saved.user; }
+  if (live(saved.adminToken)) { state.adminToken = saved.adminToken; startCluster(); }
+  setSession();
+}
 function setSession() {
   const who = state.user ? `${state.user} (customer)` : 'Not logged in';
   $('session').textContent = who + (state.adminToken ? ' + admin' : '');
@@ -305,7 +346,7 @@ function createCustomer(btn) {
     const login = await api('POST', '/api/auth/login', { body: { username: name, password: pass } });
     show('out-start', line(reg) + '\n' + line(login));
     if (login.status === 200) {
-      state.token = login.data.accessToken; state.user = name; setSession();
+      state.token = login.data.accessToken; state.user = name; saveSession();
       append('out-start', `<span class="dim">logged in as ${esc(name)}, token expires in ${login.data.expiresIn} s</span>`);
       await loadProducts();
     }
@@ -315,7 +356,7 @@ function loginAdmin(btn) {
   return run(btn, async () => {
     const r = await api('POST', '/api/auth/login', { body: { username: 'admin', password: $('adminPass').value } });
     show('out-start', line(r, r.status === 200 ? 'admin logged in' : ''));
-    if (r.status === 200) { state.adminToken = r.data.accessToken; setSession(); }
+    if (r.status === 200) { state.adminToken = r.data.accessToken; saveSession(); startCluster(); }
   });
 }
 
@@ -497,6 +538,131 @@ function recover(btn) {
   });
 }
 
+// ---------- Live cluster panel (ops-service) ----------
+const cluster = { timer: null, busy: false, last: null };
+function needAdmin() { if (!state.adminToken) throw new Error('Log in as admin first (step 0).'); }
+const ago = s => s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + 'm' : Math.floor(s / 3600) + 'h';
+function statusChip(p) {
+  const cls = p.status === 'Running' && p.ready ? 'ok' : /Crash|Err|Fail|BackOff|Evict/.test(p.status) ? 'bad'
+    : p.status === 'Terminating' || p.status === 'Succeeded' || p.status === 'Completed' ? '' : 'warn';
+  return `<span class="chip ${cls}">${esc(p.status)}</span>`;
+}
+function startCluster() {
+  $('cluster-note').style.display = 'none';
+  $('cluster').style.display = '';
+  if (!cluster.timer) cluster.timer = setInterval(refreshCluster, 2000);
+  refreshCluster();
+}
+async function refreshCluster() {
+  if (cluster.busy || document.hidden || !state.adminToken) return;
+  cluster.busy = true;
+  try {
+    const r = await api('GET', '/api/ops/overview', { token: state.adminToken });
+    if (r.status === 401) { state.adminToken = null; saveSession(); $('cluster-note').textContent = 'The admin session expired. Log in as admin again.'; $('cluster-note').style.display = ''; return; }
+    if (r.status !== 200) { $('cluster-note').textContent = `Cluster panel unavailable (${r.status}). It needs Kubernetes: ops-service only runs in the cluster.`; $('cluster-note').style.display = ''; return; }
+    $('cluster-note').style.display = r.data.kubernetes ? 'none' : '';
+    if (!r.data.kubernetes) $('cluster-note').textContent = 'ops-service is not running inside Kubernetes, so there are no cluster controls.';
+    cluster.last = r.data;
+    renderCluster(r.data);
+  } finally { cluster.busy = false; }
+}
+function renderCluster(o) {
+  $('pods').innerHTML = `<table><tr><th>pod</th><th>status</th><th class="num">restarts</th><th class="num">age</th><th>ip</th><th></th></tr>` +
+    o.pods.map(p => `<tr><td>${esc(p.name)}</td><td>${statusChip(p)}</td><td class="num">${p.restarts}</td>
+      <td class="num">${ago(p.ageSeconds)}</td><td>${esc(p.ip || '')}</td>
+      <td>${p.status === 'Terminating' ? '' : `<button class="mini danger" onclick="deletePod(this, '${esc(p.name)}')">Delete</button>`}</td></tr>`).join('') + '</table>';
+  $('deps').innerHTML = `<table><tr><th>deployment</th><th class="num">ready</th><th></th></tr>` +
+    o.deployments.map(d => `<tr><td>${esc(d.name)}</td>
+      <td class="num"><span class="chip ${d.ready === d.desired ? (d.desired ? 'ok' : 'bad') : 'warn'}">${d.ready}/${d.desired}</span></td>
+      <td style="white-space:nowrap">${d.controllable ? `<button class="mini secondary" onclick="scaleBy(this, '${d.name}', -1)">&minus;</button>
+        <button class="mini secondary" onclick="scaleBy(this, '${d.name}', 1)">+</button>
+        <button class="mini secondary" onclick="restartDeployment(this, '${d.name}')">Restart</button>` : ''}</td></tr>`).join('') + '</table>';
+  $('hpas').innerHTML = `<table><tr><th>autoscaler</th><th class="num">pods</th><th class="num">cpu / target</th></tr>` +
+    o.autoscalers.map(h => `<tr><td>${esc(h.name)}</td><td class="num">${h.current} (${h.min} to ${h.max})</td>
+      <td class="num">${h.cpuPercent ?? '?'}% / ${h.targetPercent ?? '?'}%</td></tr>`).join('') + '</table>';
+  $('registry').innerHTML = `<table><tr><th>service</th><th>instances</th></tr>` +
+    o.registry.map(a => `<tr><td>${esc(a.name.toLowerCase())}</td><td>${a.instances.map(i =>
+      `<span class="chip ${i.status === 'UP' ? 'ok' : 'warn'}">${esc(i.ip)} ${esc(i.status)}</span>`).join(' ')}</td></tr>`).join('') + '</table>';
+  $('events').innerHTML = o.events.map(e => `<div><span class="chip ${e.type === 'Warning' ? 'warn' : ''}">${ago(e.ageSeconds)}</span>
+    <b>${esc(e.reason)}</b> ${esc(e.object)}: ${esc(e.message)}</div>`).join('') || 'No recent events';
+  $('breakers').innerHTML = o.breakers.map(b => {
+    const cls = b.state === 'closed' ? 'ok' : b.state === 'open' ? 'bad' : 'warn';
+    const rate = b.failureRatePercent == null ? 'not enough calls yet' : `failure rate ${Math.round(b.failureRatePercent)}%`;
+    return `<div class="breaker">order-service &rarr; ${esc(b.name)}: <span class="chip ${cls}">${esc(b.state.toUpperCase())}</span> <span class="dim">${rate}</span></div>`;
+  }).join('');
+}
+function opsLine(r) {
+  return line(r) + (r.data?.kubectl ? `\n  <span class="dim">same as: ${esc(r.data.kubectl)}</span>` : '') +
+    (r.data?.message ? `\n  ${esc(r.data.message)}` : '');
+}
+function deletePod(btn, name) {
+  return run(btn, async () => {
+    needAdmin();
+    append('out-ops', opsLine(await api('DELETE', '/api/ops/pods/' + name, { token: state.adminToken })));
+    refreshCluster();
+  });
+}
+function scaleBy(btn, name, delta) {
+  return run(btn, async () => {
+    needAdmin();
+    const d = cluster.last?.deployments.find(x => x.name === name);
+    const replicas = Math.max(0, (d?.desired ?? 1) + delta);
+    append('out-ops', opsLine(await api('POST', `/api/ops/deployments/${name}/scale`, { token: state.adminToken, body: { replicas } })));
+    refreshCluster();
+  });
+}
+function restartDeployment(btn, name) {
+  return run(btn, async () => {
+    needAdmin();
+    append('out-ops', opsLine(await api('POST', `/api/ops/deployments/${name}/restart`, { token: state.adminToken })));
+    refreshCluster();
+  });
+}
+function setInventory(btn, replicas) {
+  return run(btn, async () => {
+    needAdmin();
+    const r = await api('POST', '/api/ops/deployments/inventory-service/scale', { token: state.adminToken, body: { replicas } });
+    append('out-chaos', opsLine(r));
+    if (r.status !== 200) return;
+    const start = performance.now();
+    // Wait for the pod to be gone (it keeps serving for a few seconds while it drains) or to be ready.
+    for (let i = 0; i < 90; i++) {
+      await sleep(1000);
+      const o = (await api('GET', '/api/ops/overview', { token: state.adminToken })).data;
+      if (!o) continue;
+      cluster.last = o; renderCluster(o);
+      const pods = o.pods.filter(p => p.app === 'inventory-service');
+      if (replicas === 0 && pods.length === 0) {
+        append('out-chaos', `<span class="s4">inventory-service is down: no pods left after ${Math.round((performance.now() - start) / 1000)} s. Now place orders.</span>`);
+        return;
+      }
+      if (replicas > 0 && pods.some(p => p.ready)) {
+        append('out-chaos', `<span class="s2">inventory-service is ready again after ${Math.round((performance.now() - start) / 1000)} s. Now retry until orders work.</span>`);
+        return;
+      }
+    }
+  });
+}
+function networkTest(btn) {
+  return run(btn, async () => {
+    needAdmin();
+    show('out-net', '<span class="dim">starting two probe pods, about 10 seconds...</span>');
+    const r = await api('POST', '/api/ops/network-test', { token: state.adminToken });
+    if (r.status !== 200) { show('out-net', line(r)); return; }
+    show('out-net', r.data.map(p => `${p.reached ? '<span class="s2">ALLOWED</span>' : '<span class="s5">BLOCKED</span>'} from namespace ${esc(p.fromNamespace)} <span class="dim">${p.millis} ms</span>\n  ${esc(p.output.split('\n').join('\n  '))}`).join('\n\n'));
+  });
+}
+function rbacTest(btn) {
+  return run(btn, async () => {
+    needAdmin();
+    const r = await api('POST', '/api/ops/rbac-test', { token: state.adminToken });
+    if (r.status !== 200) { show('out-rbac', line(r)); return; }
+    let msg = r.data.message;
+    try { msg = JSON.parse(msg).message; } catch { }
+    show('out-rbac', `ops-service tried to ${esc(r.data.attempted)}\n<span class="${r.data.status === 403 ? 's4' : 's5'}">${r.data.status}</span> from the Kubernetes API: ${esc(msg)}`);
+  });
+}
+
 function copyCmd(el) {
   if (navigator.clipboard) navigator.clipboard.writeText(el.textContent);
   else { // plain HTTP has no clipboard API
@@ -506,6 +672,7 @@ function copyCmd(el) {
   const old = el.style.borderColor; el.style.borderColor = 'var(--ok)'; setTimeout(() => el.style.borderColor = old, 600);
 }
 
+restoreSession();
 loadProducts();
 </script>
 </body>

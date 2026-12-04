@@ -1,0 +1,162 @@
+# ops-service backs the cluster panel on the demo page. Demo clusters only: production has no reason to let
+# a web page delete pods. Its service account gets the smallest set of permissions the panel needs.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ops-service
+  namespace: shop
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ops-service
+  namespace: shop
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, delete, create]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [list]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, patch]
+  - apiGroups: [apps]
+    resources: [deployments/scale]
+    verbs: [get, patch]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ops-service
+  namespace: shop
+subjects:
+  - kind: ServiceAccount
+    name: ops-service
+    namespace: shop
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ops-service
+---
+# An empty namespace with no NetworkPolicies. The network test starts a pod here and one in shop,
+# and both call product-service: only the one inside shop gets through.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shop-probe
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ops-service-probe
+  namespace: shop-probe
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, create, delete]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ops-service-probe
+  namespace: shop-probe
+subjects:
+  - kind: ServiceAccount
+    name: ops-service
+    namespace: shop
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ops-service-probe
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ops-service
+  namespace: shop
+  labels:
+    app: ops-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ops-service
+  template:
+    metadata:
+      labels:
+        app: ops-service
+        tier: backend
+    spec:
+      serviceAccountName: ops-service
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: app
+          image: shop/ops-service:latest
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 8086
+          envFrom:
+            - configMapRef:
+                name: shop-config
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              memory: 384Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ops-service
+  namespace: shop
+  labels:
+    app: ops-service
+spec:
+  selector:
+    app: ops-service
+  ports:
+    - name: http
+      port: 8086
+      targetPort: http

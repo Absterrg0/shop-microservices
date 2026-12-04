@@ -2,12 +2,13 @@
 # Use ./scripts/minikube-up.sh, which creates the secrets and loads the images first.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-namespace: shop
+# No namespace field here: it would move the shop-probe Role into shop. Every file sets its namespace.
 
 resources:
   - ../../base
   - prometheus.yaml
   - dev-tools.yaml
+  - ops-service.yaml
 
 # scripts/minikube-up.sh builds the images locally and loads them into minikube, so nothing is pulled.
 images:
@@ -32,6 +33,7 @@ replicas:
 secretGenerator:
   # Self-signed certificate for *.192.168.49.2.nip.io, written by scripts/minikube-up.sh.
   - name: shop-tls
+    namespace: shop
     type: kubernetes.io/tls
     files:
       - tls.crt
@@ -49,6 +51,11 @@ patches:
         path: /spec/minReplicas
         value: 1
   - path: ingress-patch.yaml
+  - target: { kind: Deployment, name: mailpit }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env
+        value: [{ name: MP_WEBROOT, value: mailpit }]
   - patch: |-
       apiVersion: v1
       kind: ConfigMap
@@ -56,5 +63,7 @@ patches:
         name: shop-config
       data:
         CORS_ALLOWED_ORIGINS: https://shop.192.168.49.2.nip.io,http://shop.192.168.49.2.nip.io
+        # scripts/public-link.sh serves the demo from a random *.trycloudflare.com hostname.
+        CORS_ALLOWED_ORIGIN_PATTERNS: https://*.trycloudflare.com
         # Trace every request so each demo call shows up in Zipkin.
         TRACING_SAMPLING_PROBABILITY: "1.0"

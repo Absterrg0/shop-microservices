@@ -8,7 +8,7 @@ export KUBECONFIG=${SHOP_KUBECONFIG:-$HOME/.kube/minikube.yaml}
 DOMAIN=192.168.49.2.nip.io
 
 export BASE_URL=http://shop.$DOMAIN
-export MAILPIT_URL=http://mailpit.$DOMAIN
+export MAILPIT_URL=http://shop.$DOMAIN/mailpit
 ADMIN_PASSWORD=$(grep '^ADMIN_PASSWORD=' k8s/base/secrets.env | cut -d= -f2-)
 export ADMIN_PASSWORD
 # Wait for the pod to be gone: its preStop delay keeps it serving for a few seconds after the scale-down.

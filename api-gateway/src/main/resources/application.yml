@@ -28,6 +28,8 @@ spring:
             cors-configurations:
               '[/**]':
                 allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+                # Wildcard origins, for example the random hostname of a public demo tunnel.
+                allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:[*]}
                 allowed-methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
                 allowed-headers: ["*"]
                 exposed-headers: [X-RateLimit-Remaining, Retry-After]
@@ -54,6 +56,12 @@ spring:
               uri: lb://auth-service
               predicates:
                 - Path=/.well-known/jwks.json
+
+            # Cluster controls for the demo dashboard. Only deployed on demo clusters; admins only.
+            - id: ops-service
+              uri: lb://ops-service
+              predicates:
+                - Path=/api/ops/**
 
             - id: product-service
               uri: lb://product-service

@@ -3,6 +3,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: prometheus-config
+  namespace: shop
 data:
   prometheus.yml: |
     global:
@@ -23,6 +24,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: prometheus
+  namespace: shop
 spec:
   replicas: 1
   selector:
@@ -47,12 +49,14 @@ spec:
             - --config.file=/etc/prometheus/prometheus.yml
             - --storage.tsdb.path=/prometheus
             - --storage.tsdb.retention.time=1d
+            # Served under /prometheus so it can share the shop hostname.
+            - --web.external-url=/prometheus/
           ports:
             - name: http
               containerPort: 9090
           readinessProbe:
             httpGet:
-              path: /-/ready
+              path: /prometheus/-/ready
               port: http
           resources:
             requests:
@@ -79,6 +83,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: prometheus
+  namespace: shop
 spec:
   selector:
     app: prometheus

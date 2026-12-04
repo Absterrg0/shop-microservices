@@ -1,8 +1,10 @@
-# Dashboards for the demo: Eureka, Zipkin, Mailpit and Prometheus behind the same ingress controller.
+# The Eureka dashboard, for local use only. It is not on the shop hostname, so the public tunnel never exposes it:
+# its REST API would let anyone deregister services. The demo page shows the registry through ops-service instead.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: dev-tools
+  namespace: shop
 spec:
   ingressClassName: nginx
   rules:
@@ -10,25 +12,14 @@ spec:
       http:
         paths:
           - { path: /, pathType: Prefix, backend: { service: { name: discovery-server, port: { number: 8761 } } } }
-    - host: zipkin.192.168.49.2.nip.io
-      http:
-        paths:
-          - { path: /, pathType: Prefix, backend: { service: { name: zipkin, port: { number: 9411 } } } }
-    - host: mailpit.192.168.49.2.nip.io
-      http:
-        paths:
-          - { path: /, pathType: Prefix, backend: { service: { name: mailpit, port: { number: 8025 } } } }
-    - host: prometheus.192.168.49.2.nip.io
-      http:
-        paths:
-          - { path: /, pathType: Prefix, backend: { service: { name: prometheus, port: { number: 9090 } } } }
 ---
-# The base policies only let the ingress controller reach the API gateway. This opens the dashboards too,
-# on their UI ports only. Databases, Kafka and the backend services stay unreachable from outside the namespace.
+# The base policies only let the ingress controller reach the API gateway. This opens Eureka, Zipkin, Mailpit
+# and Prometheus too, on their UI ports only. Databases, Kafka and the backend services stay unreachable from outside the namespace.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: allow-ingress-to-dev-tools
+  namespace: shop
 spec:
   podSelector:
     matchExpressions:

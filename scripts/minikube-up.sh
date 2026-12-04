@@ -56,8 +56,10 @@ if [[ ${1:-} != "--no-build" ]]; then
   step "images (built with local Docker, then copied into minikube; nothing is pushed)"
   # minikube runs containerd, so the images are built here and loaded rather than built through docker-env.
   docker compose build
+  # ops-service only runs in Kubernetes, so docker-compose.yml does not build it.
+  docker build -q --build-arg SERVICE=ops-service -t shop/ops-service:latest . >/dev/null
   for svc in discovery-server api-gateway auth-service product-service inventory-service \
-             order-service notification-service; do
+             order-service notification-service ops-service; do
     echo "loading shop/$svc"
     minikube image load --overwrite "shop/$svc:latest"
   done
@@ -67,7 +69,7 @@ step "deploy"
 kubectl apply -k "$OVERLAY"
 # Pick up freshly built images even when the manifests did not change.
 kubectl -n shop rollout restart deployment discovery-server api-gateway auth-service product-service \
-  inventory-service order-service notification-service >/dev/null
+  inventory-service order-service notification-service ops-service >/dev/null
 
 step "waiting for every pod (first start takes 2 to 4 minutes)"
 kubectl -n shop rollout status statefulset/postgres --timeout=5m
@@ -81,13 +83,13 @@ ADMIN_PASSWORD=$(grep '^ADMIN_PASSWORD=' k8s/base/secrets.env | cut -d= -f2-)
 cat <<EOF
 
 Ready.
-  API gateway   http://shop.$DOMAIN/api/products   (also https, self-signed)
   Demo page     http://shop.$DOMAIN/
+  API gateway   http://shop.$DOMAIN/api/products   (also https, self-signed)
+  Zipkin        http://shop.$DOMAIN/zipkin/
+  Mailpit       http://shop.$DOMAIN/mailpit/
+  Prometheus    http://shop.$DOMAIN/prometheus/
   Eureka        http://eureka.$DOMAIN
-  Zipkin        http://zipkin.$DOMAIN
-  Mailpit       http://mailpit.$DOMAIN
-  Prometheus    http://prometheus.$DOMAIN
-  Kubernetes    minikube dashboard
+  Public link   ./scripts/public-link.sh
   Admin login   admin / $ADMIN_PASSWORD
 
   export KUBECONFIG=~/.kube/minikube.yaml   # bash, or: set -x KUBECONFIG ~/.kube/minikube.yaml  (fish)

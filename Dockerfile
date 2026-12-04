@@ -15,6 +15,7 @@ COPY product-service/pom.xml product-service/
 COPY inventory-service/pom.xml inventory-service/
 COPY order-service/pom.xml order-service/
 COPY notification-service/pom.xml notification-service/
+COPY ops-service/pom.xml ops-service/
 
 ARG SERVICE
 RUN test -n "$SERVICE" || (echo "Pass --build-arg SERVICE=<module>" && exit 1)

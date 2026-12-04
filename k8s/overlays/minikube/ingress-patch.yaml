@@ -1,9 +1,11 @@
 # nip.io resolves shop.192.168.49.2.nip.io to 192.168.49.2, the minikube node, so no /etc/hosts edit is needed.
 # HTTPS works with the self-signed certificate; plain HTTP stays open so a browser can load the demo without a warning.
+# Zipkin, Mailpit and Prometheus live under paths of the same hostname, so one public tunnel serves everything.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: shop
+  namespace: shop
   annotations:
     nginx.ingress.kubernetes.io/force-ssl-redirect: "false"
     nginx.ingress.kubernetes.io/ssl-redirect: "false"
@@ -15,10 +17,7 @@ spec:
     - host: shop.192.168.49.2.nip.io
       http:
         paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: api-gateway
-                port:
-                  number: 8080
+          - { path: /, pathType: Prefix, backend: { service: { name: api-gateway, port: { number: 8080 } } } }
+          - { path: /zipkin, pathType: Prefix, backend: { service: { name: zipkin, port: { number: 9411 } } } }
+          - { path: /mailpit, pathType: Prefix, backend: { service: { name: mailpit, port: { number: 8025 } } } }
+          - { path: /prometheus, pathType: Prefix, backend: { service: { name: prometheus, port: { number: 9090 } } } }
