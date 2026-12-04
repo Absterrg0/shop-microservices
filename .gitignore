@@ -7,6 +7,8 @@ target/
 # Local secrets
 .env
 secrets/
-k8s/secrets.env
-k8s/jwt-private.pem
-k8s/jwt-public.pem
+k8s/base/secrets.env
+k8s/base/jwt-private.pem
+k8s/base/jwt-public.pem
+k8s/overlays/minikube/tls.crt
+k8s/overlays/minikube/tls.key

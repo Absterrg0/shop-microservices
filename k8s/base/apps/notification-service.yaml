@@ -1,19 +1,19 @@
-# Replicas share the outbox safely: the relay locks rows with FOR UPDATE SKIP LOCKED.
+# Replicas join one consumer group, so Kafka splits the partitions between them.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: order-service
+  name: notification-service
   labels:
-    app: order-service
+    app: notification-service
 spec:
   replicas: 2
   selector:
     matchLabels:
-      app: order-service
+      app: notification-service
   template:
     metadata:
       labels:
-        app: order-service
+        app: notification-service
         tier: backend
     spec:
       securityContext:
@@ -21,33 +21,33 @@ spec:
         runAsUser: 10001
         seccompProfile:
           type: RuntimeDefault
+      # Kubernetes would otherwise inject REDIS_PORT=tcp://..., KAFKA_PORT and similar for every Service,
+      # which collide with the variables the apps read.
+      enableServiceLinks: false
       terminationGracePeriodSeconds: 40
       containers:
         - name: app
-          image: ghcr.io/absterrg0/shop-microservices/order-service:latest
+          image: ghcr.io/absterrg0/shop-microservices/notification-service:latest
           ports:
             - name: http
-              containerPort: 8084
+              containerPort: 8085
           envFrom:
             - configMapRef:
                 name: shop-config
           env:
             - name: DB_URL
-              value: jdbc:postgresql://postgres:5432/orderdb
+              value: jdbc:postgresql://postgres:5432/notificationdb
             - name: DB_USERNAME
-              value: order_user
+              value: notification_user
             - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: shop-secrets
-                  key: ORDER_DB_PASSWORD
-            - name: AUTH_TOKEN_URI
-              value: http://auth-service:8081/oauth2/token
-            - name: ORDER_SERVICE_CLIENT_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: shop-secrets
-                  key: ORDER_SERVICE_CLIENT_SECRET
+                  key: NOTIFICATION_DB_PASSWORD
+            - name: MAIL_HOST
+              value: mailpit
+            - name: MAIL_PORT
+              value: "1025"
           resources:
             requests:
               cpu: 100m
@@ -90,13 +90,13 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: order-service
+  name: notification-service
   labels:
-    app: order-service
+    app: notification-service
 spec:
   selector:
-    app: order-service
+    app: notification-service
   ports:
     - name: http
-      port: 8084
+      port: 8085
       targetPort: http

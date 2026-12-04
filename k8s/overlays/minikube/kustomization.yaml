@@ -1,0 +1,60 @@
+# Local cluster for demos: minikube with Calico (so NetworkPolicies are enforced) and the ingress addon.
+# Use ./scripts/minikube-up.sh, which creates the secrets and loads the images first.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: shop
+
+resources:
+  - ../../base
+  - prometheus.yaml
+  - dev-tools.yaml
+
+# scripts/minikube-up.sh builds the images locally and loads them into minikube, so nothing is pulled.
+images:
+  - { name: ghcr.io/absterrg0/shop-microservices/discovery-server, newName: shop/discovery-server, newTag: latest }
+  - { name: ghcr.io/absterrg0/shop-microservices/api-gateway, newName: shop/api-gateway, newTag: latest }
+  - { name: ghcr.io/absterrg0/shop-microservices/auth-service, newName: shop/auth-service, newTag: latest }
+  - { name: ghcr.io/absterrg0/shop-microservices/product-service, newName: shop/product-service, newTag: latest }
+  - { name: ghcr.io/absterrg0/shop-microservices/inventory-service, newName: shop/inventory-service, newTag: latest }
+  - { name: ghcr.io/absterrg0/shop-microservices/order-service, newName: shop/order-service, newTag: latest }
+  - { name: ghcr.io/absterrg0/shop-microservices/notification-service, newName: shop/notification-service, newTag: latest }
+
+# One replica each to fit on a laptop. Scale up live with kubectl scale.
+replicas:
+  - { name: discovery-server, count: 1 }
+  - { name: api-gateway, count: 1 }
+  - { name: auth-service, count: 1 }
+  - { name: product-service, count: 1 }
+  - { name: inventory-service, count: 1 }
+  - { name: order-service, count: 1 }
+  - { name: notification-service, count: 1 }
+
+secretGenerator:
+  # Self-signed certificate for *.192.168.49.2.nip.io, written by scripts/minikube-up.sh.
+  - name: shop-tls
+    type: kubernetes.io/tls
+    files:
+      - tls.crt
+      - tls.key
+
+patches:
+  - target: { kind: Deployment, name: "discovery-server|api-gateway|auth-service|product-service|inventory-service|order-service|notification-service" }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
+  - target: { kind: HorizontalPodAutoscaler }
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+  - path: ingress-patch.yaml
+  - patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: shop-config
+      data:
+        CORS_ALLOWED_ORIGINS: https://shop.192.168.49.2.nip.io,http://shop.192.168.49.2.nip.io
+        # Trace every request so each demo call shows up in Zipkin.
+        TRACING_SAMPLING_PROBABILITY: "1.0"

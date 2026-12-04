@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shop microservices demo</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1d2330; --muted: #5d6676; --line: #e3e6eb;
+    --accent: #2f5bea; --ok: #1a7f4b; --warn: #a35d00; --err: #c0392b; --code: #0f1420;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  header { background: var(--code); color: #fff; padding: 18px 28px; display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
+  header h1 { font-size: 20px; margin: 0; font-weight: 600; }
+  header nav a { color: #b9c6ff; margin-right: 16px; text-decoration: none; font-size: 14px; }
+  header nav a:hover { text-decoration: underline; }
+  #session { margin-left: auto; font-size: 13px; color: #cfd6e4; }
+  main { max-width: 1180px; margin: 0 auto; padding: 22px 28px 60px; }
+  .layout { display: grid; grid-template-columns: 200px 1fr; gap: 24px; }
+  .toc { position: sticky; top: 16px; align-self: start; font-size: 14px; }
+  .toc a { display: block; padding: 6px 10px; color: var(--muted); text-decoration: none; border-radius: 6px; }
+  .toc a:hover { background: #e9ecf2; color: var(--text); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; margin-bottom: 22px; }
+  section h2 { margin: 0 0 4px; font-size: 19px; }
+  section > p.lead { margin: 0 0 14px; color: var(--muted); }
+  .demo { border-top: 1px solid var(--line); padding: 14px 0 4px; }
+  .demo h3 { margin: 0 0 4px; font-size: 15px; }
+  .demo p { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+  button { font: inherit; font-size: 14px; padding: 7px 13px; border-radius: 7px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+  button.secondary { background: #fff; color: var(--accent); }
+  button:disabled { opacity: .5; cursor: wait; }
+  input, select { font: inherit; font-size: 14px; padding: 6px 9px; border: 1px solid #c9ced8; border-radius: 7px; }
+  pre.out { background: var(--code); color: #d7def0; padding: 10px 12px; border-radius: 8px; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; max-height: 340px; overflow: auto; margin: 6px 0 4px; }
+  pre.out:empty { display: none; }
+  .s2 { color: #7ee2a8; } .s4 { color: #ffc46b; } .s5 { color: #ff8a80; } .dim { color: #8b95aa; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 6px 0; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .db { display: inline-block; font-size: 11.5px; padding: 1px 7px; border-radius: 10px; background: #eef2ff; color: #3341a8; margin-left: 4px; }
+  code.cmd { display: block; background: #f0f2f6; border: 1px solid var(--line); padding: 8px 10px; border-radius: 7px; font: 13px ui-monospace, Menlo, monospace; margin: 4px 0 2px; cursor: copy; white-space: pre-wrap; }
+  code.cmd:hover { border-color: var(--accent); }
+  .flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; margin: 8px 0; }
+  .flow span { padding: 4px 9px; border-radius: 6px; background: #eef0f4; color: var(--muted); }
+  .flow span.done { background: #e2f6ea; color: var(--ok); }
+  .flow span.fail { background: #fde8e6; color: var(--err); }
+  .flow i { color: #a4abb8; font-style: normal; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } .toc { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Shop microservices demo</h1>
+  <nav id="tools"></nav>
+  <div id="session">Not logged in</div>
+</header>
+
+<main>
+<div class="layout">
+<nav class="toc">
+  <a href="#start">0. Log in</a>
+  <a href="#security">1. Security</a>
+  <a href="#database">2. Database</a>
+  <a href="#communication">3. Cross-service communication</a>
+  <a href="#resilience">4. Resilience</a>
+  <a href="#deployment">5. Deployment</a>
+</nav>
+<div>
+
+<section id="start">
+  <h2>0. Log in</h2>
+  <p class="lead">Every call on this page goes through the API gateway, as a real client's would. Start with a customer account.</p>
+  <div class="row">
+    <button onclick="createCustomer(this)">Create and log in a new customer</button>
+    <input id="adminPass" type="password" placeholder="admin password" size="22">
+    <button class="secondary" onclick="loginAdmin(this)">Log in as admin</button>
+  </div>
+  <pre class="out" id="out-start"></pre>
+</section>
+
+<section id="security">
+  <h2>1. Security</h2>
+  <p class="lead">auth-service signs JWTs with an RSA private key. The gateway and every service verify the signature with the public key, plus the issuer, audience and expiry. Roles decide what each caller may do.</p>
+
+  <div class="demo">
+    <h3>The customer's token</h3>
+    <p>The token is signed with RS256. Its claims carry the user id, roles, issuer and audience.</p>
+    <div class="row"><button onclick="showToken(this)">Decode the current token</button>
+      <button class="secondary" onclick="showJwks(this)">Show the public key (JWKS)</button></div>
+    <pre class="out" id="out-token"></pre>
+  </div>
+
+  <div class="demo">
+    <h3>Requests the system rejects</h3>
+    <p>No token gets 401. A forged token gets 401. A customer calling an admin endpoint gets 403. A customer calling the stock reservation endpoint, which only order-service's own client-credentials token may call, gets 403.</p>
+    <div class="row"><button onclick="securityChecks(this)">Run the four checks</button></div>
+    <pre class="out" id="out-sec"></pre>
+  </div>
+
+  <div class="demo">
+    <h3>Admin access</h3>
+    <p>The same endpoint with an admin token returns the user list. Log in as admin above first.</p>
+    <div class="row"><button onclick="adminUsers(this)">List users as admin</button></div>
+    <pre class="out" id="out-admin"></pre>
+  </div>
+</section>
+
+<section id="database">
+  <h2>2. Database</h2>
+  <p class="lead">Each service owns its own Postgres database and login role: authdb, productdb, inventorydb, orderdb and notificationdb. No service can read another's tables. Flyway creates each schema at startup, and Hibernate only validates it.</p>
+
+  <div class="demo">
+    <h3>Catalog with live stock</h3>
+    <p>Name and price come from productdb through product-service. Stock comes from inventorydb through inventory-service. The two numbers are joined here, in the client, because no database holds both.</p>
+    <div class="row"><button onclick="loadCatalog(this)">Load catalog and stock</button></div>
+    <div id="catalog"></div>
+  </div>
+
+  <div class="demo">
+    <h3>My orders and notifications</h3>
+    <p>Orders live in orderdb. Notifications live in notificationdb, written by notification-service when it reads an event from Kafka.</p>
+    <div class="row"><button onclick="loadOrders(this)">Load my orders</button>
+      <button class="secondary" onclick="loadNotifications(this)">Load my notifications</button></div>
+    <div id="mine"></div>
+  </div>
+</section>
+
+<section id="communication">
+  <h2>3. Cross-service communication</h2>
+  <p class="lead">Placing an order uses both styles. order-service calls product-service and inventory-service over HTTP, finding them through Eureka. It then publishes an event to Kafka, and notification-service reacts to it on its own time.</p>
+
+  <div class="demo">
+    <h3>Place an order and follow it</h3>
+    <div class="row">
+      <select id="product"></select>
+      <input id="qty" type="number" min="1" max="100" value="2" style="width:70px">
+      <button onclick="placeOrder(this)">Place order</button>
+      <button class="secondary" onclick="cancelLast(this)">Cancel the last order</button>
+    </div>
+    <div class="flow" id="flow">
+      <span data-step="gateway">gateway checks JWT</span><i>then</i>
+      <span data-step="price">order-service gets prices from product-service (HTTP)</span><i>then</i>
+      <span data-step="reserve">reserves stock in inventory-service (HTTP, service token)</span><i>then</i>
+      <span data-step="outbox">saves order and outbox event in one transaction</span><i>then</i>
+      <span data-step="kafka">relay publishes to Kafka</span><i>then</i>
+      <span data-step="notify">notification-service stores it and sends the email</span>
+    </div>
+    <pre class="out" id="out-order"></pre>
+    <p>Open <a id="mailLink" target="_blank">Mailpit</a> to see the email, and <a id="zipkinLink" target="_blank">Zipkin</a> to see the trace across services.</p>
+  </div>
+</section>
+
+<section id="resilience">
+  <h2>4. Resilience</h2>
+  <p class="lead">order-service wraps each downstream call in a timeout, retry with backoff, circuit breaker and bulkhead. The gateway adds its own circuit breakers and Redis-backed rate limits. A failed order releases the stock it reserved.</p>
+
+  <div class="demo">
+    <h3>Safe retries with an Idempotency-Key</h3>
+    <p>The same request is sent twice with the same key, as a client would after a network timeout. The first creates the order (201). The second returns the same order (200) instead of charging twice.</p>
+    <div class="row"><button onclick="idempotency(this)">Send the same order twice</button></div>
+    <pre class="out" id="out-idem"></pre>
+  </div>
+
+  <div class="demo">
+    <h3>Rate limiting</h3>
+    <p>30 login attempts at once. The gateway allows 5 per second with bursts of 10, and answers the rest with 429.</p>
+    <div class="row"><button onclick="rateLimit(this)">Send 30 logins at once</button></div>
+    <pre class="out" id="out-rate"></pre>
+  </div>
+
+  <div class="demo">
+    <h3>Clear errors for bad requests</h3>
+    <p>Ordering more than the stock gets 409, and the reservation is all or nothing. An unknown product gets 422. Both come back as RFC 9457 problem details.</p>
+    <div class="row"><button onclick="badOrders(this)">Try both</button></div>
+    <pre class="out" id="out-bad"></pre>
+  </div>
+
+  <div class="demo">
+    <h3>Circuit breaker: take inventory-service down</h3>
+    <p>Stop inventory-service in a terminal, then place orders. The first attempts retry and fail with 503 after a few seconds. Once enough calls fail, the circuit opens and orders fail at once instead of piling up threads.</p>
+    <code class="cmd" onclick="copyCmd(this)">kubectl -n shop scale deployment/inventory-service --replicas=0 && kubectl -n shop wait --for=delete pod -l app=inventory-service</code>
+    <div class="row" style="margin-top:8px"><button onclick="chaos(this)">Place 6 orders</button></div>
+    <pre class="out" id="out-chaos"></pre>
+    <p>Bring it back, then wait for the circuit to close:</p>
+    <code class="cmd" onclick="copyCmd(this)">kubectl -n shop scale deployment/inventory-service --replicas=1</code>
+    <div class="row" style="margin-top:8px"><button onclick="recover(this)">Retry until orders work again</button>
+      <a id="promCb" target="_blank">Circuit breaker state in Prometheus</a></div>
+    <pre class="out" id="out-recover"></pre>
+  </div>
+</section>
+
+<section id="deployment">
+  <h2>5. Deployment</h2>
+  <p class="lead">One multi-stage Dockerfile builds every service into a small image that runs as a non-root user. Kubernetes runs them with health probes, resource limits, autoscaling, network policies and a TLS ingress. GitHub Actions runs the tests and publishes the images on every push. Click a command to copy it.</p>
+
+  <div class="demo">
+    <h3>Everything running in the cluster</h3>
+    <code class="cmd" onclick="copyCmd(this)">kubectl -n shop get pods,svc,hpa,pdb,networkpolicy</code>
+  </div>
+  <div class="demo">
+    <h3>Self-healing</h3>
+    <p>Delete a pod. Kubernetes starts a replacement, and it only gets traffic once its readiness probe passes.</p>
+    <code class="cmd" onclick="copyCmd(this)">kubectl -n shop delete pod -l app=product-service && kubectl -n shop get pods -w</code>
+  </div>
+  <div class="demo">
+    <h3>Scaling and service discovery</h3>
+    <p>Add a second product-service. It registers in <a id="eurekaLink" target="_blank">Eureka</a>, and the gateway starts sending it traffic with no config change.</p>
+    <code class="cmd" onclick="copyCmd(this)">kubectl -n shop scale deployment/product-service --replicas=2</code>
+  </div>
+  <div class="demo">
+    <h3>Zero-downtime rollout</h3>
+    <p>Pods are replaced one at a time. Each old pod drains before it stops.</p>
+    <code class="cmd" onclick="copyCmd(this)">kubectl -n shop rollout restart deployment/order-service && kubectl -n shop rollout status deployment/order-service</code>
+  </div>
+  <div class="demo">
+    <h3>Network policies</h3>
+    <p>Only the ingress controller may reach the gateway from outside the namespace. A pod in another namespace can't reach Postgres or any service directly. This command should time out:</p>
+    <code class="cmd" onclick="copyCmd(this)">kubectl run probe -n default --rm -i --restart=Never --image=busybox:1.37 -- wget -T 3 -qO- http://product-service.shop:8082/api/products</code>
+  </div>
+  <div class="demo">
+    <h3>Pod hardening</h3>
+    <p>The namespace enforces the restricted Pod Security Standard: no root, no privilege escalation, read-only root filesystem, all Linux capabilities dropped.</p>
+    <code class="cmd" onclick="copyCmd(this)">kubectl get ns shop --show-labels && kubectl -n shop get pod -l app=order-service -o jsonpath='{.items[0].spec.containers[0].securityContext}'</code>
+  </div>
+</div>
+</section>
+
+</div>
+</div>
+</main>
+
+<script>
+const state = { token: null, user: null, adminToken: null, products: [], lastOrderId: null };
+
+// Dashboard links: on minikube the tools sit on sibling hostnames, with docker compose on local ports.
+const host = location.hostname;
+const tool = (name, port, path = '') => host.startsWith('shop.')
+  ? `${location.protocol}//${name}.${host.slice(5)}${path}` : `http://${host}:${port}${path}`;
+const links = {
+  Eureka: tool('eureka', 8761), Zipkin: tool('zipkin', 9411, '/zipkin/'),
+  Mailpit: tool('mailpit', 8025), Prometheus: tool('prometheus', 9090),
+};
+document.getElementById('tools').innerHTML =
+  Object.entries(links).map(([n, u]) => `<a href="${u}" target="_blank">${n}</a>`).join('');
+document.getElementById('mailLink').href = links.Mailpit;
+document.getElementById('zipkinLink').href = links.Zipkin;
+document.getElementById('eurekaLink').href = links.Eureka;
+document.getElementById('promCb').href = links.Prometheus +
+  '/query?g0.expr=' + encodeURIComponent('resilience4j_circuitbreaker_state{state="open"} == 1') + '&g0.tab=table';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// crypto.randomUUID only exists on HTTPS pages; getRandomValues works over plain HTTP too.
+const uuid = () => ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, c =>
+  (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+
+async function api(method, path, { token, body, headers = {} } = {}) {
+  const h = { Accept: 'application/json', ...headers };
+  if (body !== undefined) h['Content-Type'] = 'application/json';
+  if (token) h.Authorization = 'Bearer ' + token;
+  const start = performance.now();
+  let status = 0, data = null;
+  try {
+    const res = await fetch(path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+    status = res.status;
+    const text = await res.text();
+    try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  } catch (e) { data = String(e); }
+  return { method, path, status, data, ms: Math.round(performance.now() - start) };
+}
+
+function line(r, note = '') {
+  const cls = r.status >= 500 || r.status === 0 ? 's5' : r.status >= 400 ? 's4' : 's2';
+  const detail = r.data && typeof r.data === 'object' && r.data.detail ? ` <span class="dim">${esc(r.data.detail)}</span>` : '';
+  return `<span class="${cls}">${r.status}</span> ${r.method} ${esc(r.path)} <span class="dim">${r.ms} ms</span>${note ? ' ' + note : ''}${detail}`;
+}
+function show(id, html) { $(id).innerHTML = html; }
+function append(id, html) { $(id).innerHTML += (($(id).innerHTML ? '\n' : '') + html); $(id).scrollTop = 1e9; }
+const json = v => esc(JSON.stringify(v, null, 2));
+
+async function run(btn, fn) {
+  btn.disabled = true;
+  try { await fn(); } catch (e) { alert(e.message || e); } finally { btn.disabled = false; }
+}
+function needLogin() { if (!state.token) throw new Error('Create a customer first (step 0).'); }
+
+function decode(token) {
+  const part = s => JSON.parse(atob(s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=')));
+  const [h, p] = token.split('.');
+  return { header: part(h), payload: part(p) };
+}
+function setSession() {
+  const who = state.user ? `${state.user} (customer)` : 'Not logged in';
+  $('session').textContent = who + (state.adminToken ? ' + admin' : '');
+}
+
+function createCustomer(btn) {
+  return run(btn, async () => {
+    const name = 'demo-' + Math.random().toString(36).slice(2, 7);
+    const pass = 'pw-' + uuid();
+    const reg = await api('POST', '/api/auth/register', { body: { username: name, email: name + '@example.com', password: pass } });
+    const login = await api('POST', '/api/auth/login', { body: { username: name, password: pass } });
+    show('out-start', line(reg) + '\n' + line(login));
+    if (login.status === 200) {
+      state.token = login.data.accessToken; state.user = name; setSession();
+      append('out-start', `<span class="dim">logged in as ${esc(name)}, token expires in ${login.data.expiresIn} s</span>`);
+      await loadProducts();
+    }
+  });
+}
+function loginAdmin(btn) {
+  return run(btn, async () => {
+    const r = await api('POST', '/api/auth/login', { body: { username: 'admin', password: $('adminPass').value } });
+    show('out-start', line(r, r.status === 200 ? 'admin logged in' : ''));
+    if (r.status === 200) { state.adminToken = r.data.accessToken; setSession(); }
+  });
+}
+
+function showToken(btn) {
+  return run(btn, async () => {
+    needLogin();
+    const { header, payload } = decode(state.token);
+    const fmt = t => new Date(t * 1000).toLocaleTimeString();
+    show('out-token', `<span class="dim">header</span>\n${json(header)}\n<span class="dim">payload (issued ${fmt(payload.iat)}, expires ${fmt(payload.exp)})</span>\n${json(payload)}\n<span class="dim">signature</span>\n${esc(state.token.split('.')[2].slice(0, 60))}...`);
+  });
+}
+function showJwks(btn) {
+  return run(btn, async () => {
+    const r = await api('GET', '/.well-known/jwks.json');
+    show('out-token', line(r) + '\n' + json(r.data));
+  });
+}
+function securityChecks(btn) {
+  return run(btn, async () => {
+    needLogin();
+    show('out-sec', '');
+    append('out-sec', line(await api('GET', '/api/orders'), '<span class="dim">no token</span>'));
+    const [h, p, s] = state.token.split('.');
+    const forged = btoa(JSON.stringify({ ...decode(state.token).payload, roles: ['ADMIN'] }))
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    append('out-sec', line(await api('GET', '/api/auth/users', { token: `${h}.${forged}.${s}` }),
+      '<span class="dim">token edited to claim ADMIN, signature no longer matches</span>'));
+    append('out-sec', line(await api('GET', '/api/auth/users', { token: state.token }), '<span class="dim">customer calls admin endpoint</span>'));
+    append('out-sec', line(await api('POST', '/api/inventory/reservations', { token: state.token,
+      body: { orderId: uuid(), lines: [{ productId: 1, quantity: 1 }] } }),
+      '<span class="dim">customer tries to reserve stock directly</span>'));
+  });
+}
+function adminUsers(btn) {
+  return run(btn, async () => {
+    if (!state.adminToken) throw new Error('Log in as admin first (step 0).');
+    const r = await api('GET', '/api/auth/users', { token: state.adminToken });
+    show('out-admin', line(r) + '\n' + json((r.data || []).map(u => ({ id: u.id, username: u.username, roles: u.roles }))));
+  });
+}
+
+async function loadProducts() {
+  const r = await api('GET', '/api/products?size=50');
+  state.products = r.data?.content || [];
+  $('product').innerHTML = state.products.map(p => `<option value="${p.id}">${esc(p.name)} (${p.price})</option>`).join('');
+}
+function loadCatalog(btn) {
+  return run(btn, async () => {
+    needLogin();
+    await loadProducts();
+    const stock = await Promise.all(state.products.map(p => api('GET', '/api/inventory/' + p.id, { token: state.token })));
+    $('catalog').innerHTML = `<table><tr><th>id</th><th>sku</th><th>name <span class="db">productdb</span></th>
+      <th class="num">price <span class="db">productdb</span></th><th class="num">available <span class="db">inventorydb</span></th>
+      <th class="num">reserved <span class="db">inventorydb</span></th></tr>` +
+      state.products.map((p, i) => `<tr><td>${p.id}</td><td>${esc(p.sku)}</td><td>${esc(p.name)}</td><td class="num">${p.price}</td>
+      <td class="num">${stock[i].data?.available ?? '?'}</td><td class="num">${stock[i].data?.reserved ?? '?'}</td></tr>`).join('') + '</table>';
+  });
+}
+function loadOrders(btn) {
+  return run(btn, async () => {
+    needLogin();
+    const r = await api('GET', '/api/orders', { token: state.token });
+    const rows = (r.data?.content || []).map(o => `<tr><td>${o.id.slice(0, 8)}</td><td>${o.status}</td>
+      <td>${o.items.map(i => i.quantity + ' x ' + esc(i.productName)).join(', ')}</td><td class="num">${o.total}</td>
+      <td>${new Date(o.createdAt).toLocaleTimeString()}</td></tr>`).join('');
+    $('mine').innerHTML = `<table><tr><th>order <span class="db">orderdb</span></th><th>status</th><th>items</th><th class="num">total</th><th>created</th></tr>${rows || '<tr><td colspan="5">No orders yet</td></tr>'}</table>`;
+  });
+}
+function loadNotifications(btn) {
+  return run(btn, async () => {
+    needLogin();
+    const r = await api('GET', '/api/notifications/me', { token: state.token });
+    const list = Array.isArray(r.data) ? r.data : (r.data?.content || []);
+    const rows = list.map(n => `<tr><td>${esc(n.type)}</td><td>${esc(n.subject)}</td><td>${n.emailed ? 'yes' : 'no'}</td>
+      <td>${new Date(n.createdAt).toLocaleTimeString()}</td></tr>`).join('');
+    $('mine').innerHTML = `<table><tr><th>event <span class="db">notificationdb</span></th><th>subject</th><th>emailed</th><th>received</th></tr>${rows || '<tr><td colspan="4">No notifications yet</td></tr>'}</table>`;
+  });
+}
+
+function flow(steps, failed) {
+  document.querySelectorAll('#flow span').forEach(s => {
+    s.className = steps.includes(s.dataset.step) ? 'done' : (failed === s.dataset.step ? 'fail' : '');
+  });
+}
+async function countNotifications() {
+  const r = await api('GET', '/api/notifications/me', { token: state.token });
+  return (Array.isArray(r.data) ? r.data : (r.data?.content || [])).length;
+}
+async function waitForNotification(before, outId) {
+  const start = performance.now();
+  for (let i = 0; i < 40; i++) {
+    await sleep(500);
+    if (await countNotifications() > before) {
+      append(outId, `<span class="s2">Kafka event reached notification-service ${Math.round(performance.now() - start)} ms after the change was saved</span>`);
+      return true;
+    }
+  }
+  append(outId, '<span class="s4">no notification after 20 s</span>');
+  return false;
+}
+function placeOrder(btn) {
+  return run(btn, async () => {
+    needLogin();
+    flow([]);
+    const before = await countNotifications();
+    const body = { items: [{ productId: Number($('product').value), quantity: Number($('qty').value) }] };
+    const r = await api('POST', '/api/orders', { token: state.token, body, headers: { 'Idempotency-Key': uuid() } });
+    show('out-order', line(r) + '\n' + json(r.data));
+    if (r.status !== 201) { flow(['gateway'], r.status === 409 ? 'reserve' : r.status === 422 ? 'price' : 'reserve'); return; }
+    state.lastOrderId = r.data.id;
+    flow(['gateway', 'price', 'reserve', 'outbox']);
+    if (await waitForNotification(before, 'out-order')) flow(['gateway', 'price', 'reserve', 'outbox', 'kafka', 'notify']);
+    else flow(['gateway', 'price', 'reserve', 'outbox'], 'kafka');
+  });
+}
+function cancelLast(btn) {
+  return run(btn, async () => {
+    needLogin();
+    if (!state.lastOrderId) throw new Error('Place an order first.');
+    const before = await countNotifications();
+    const r = await api('POST', `/api/orders/${state.lastOrderId}/cancel`, { token: state.token });
+    show('out-order', line(r, '<span class="dim">cancel releases the reserved stock, then publishes OrderCancelled</span>') + '\n' + json(r.data));
+    if (r.status === 200) await waitForNotification(before, 'out-order');
+  });
+}
+
+function idempotency(btn) {
+  return run(btn, async () => {
+    needLogin();
+    const key = uuid();
+    const body = { items: [{ productId: 5, quantity: 1 }] };
+    const a = await api('POST', '/api/orders', { token: state.token, body, headers: { 'Idempotency-Key': key } });
+    const b = await api('POST', '/api/orders', { token: state.token, body, headers: { 'Idempotency-Key': key } });
+    show('out-idem', `<span class="dim">Idempotency-Key: ${key}</span>\n` +
+      line(a, `order ${a.data?.id}`) + '\n' + line(b, `order ${b.data?.id}`) + '\n' +
+      (a.data?.id && a.data.id === b.data?.id ? '<span class="s2">same order returned, nothing created twice</span>' : '<span class="s5">ids differ</span>'));
+  });
+}
+function rateLimit(btn) {
+  return run(btn, async () => {
+    const all = await Promise.all(Array.from({ length: 30 }, () =>
+      api('POST', '/api/auth/login', { body: { username: 'nobody', password: 'wrong-password' } })));
+    const by = {};
+    all.forEach(r => by[r.status] = (by[r.status] || 0) + 1);
+    show('out-rate', Object.entries(by).map(([s, n]) =>
+      `<span class="${s === '429' ? 's4' : 's2'}">${s}</span> x ${n}  <span class="dim">${s === '429' ? 'Too Many Requests, rejected by the gateway before auth-service' : s === '401' ? 'reached auth-service, wrong password' : ''}</span>`).join('\n'));
+  });
+}
+function badOrders(btn) {
+  return run(btn, async () => {
+    needLogin();
+    const a = await api('POST', '/api/orders', { token: state.token, body: { items: [{ productId: 3, quantity: 100 }, { productId: 1, quantity: 1 }] } });
+    const b = await api('POST', '/api/orders', { token: state.token, body: { items: [{ productId: 9999, quantity: 1 }] } });
+    show('out-bad', line(a, '<span class="dim">more than the stock</span>') + '\n' + json(a.data) + '\n' +
+      line(b, '<span class="dim">unknown product</span>') + '\n' + json(b.data));
+  });
+}
+function chaos(btn) {
+  return run(btn, async () => {
+    needLogin();
+    show('out-chaos', '');
+    for (let i = 1; i <= 6; i++) {
+      const r = await api('POST', '/api/orders', { token: state.token, body: { items: [{ productId: 2, quantity: 1 }] } });
+      append('out-chaos', `attempt ${i}: ` + line(r));
+    }
+  });
+}
+function recover(btn) {
+  return run(btn, async () => {
+    needLogin();
+    show('out-recover', '');
+    const start = performance.now();
+    for (let i = 1; i <= 80; i++) {
+      const r = await api('POST', '/api/orders', { token: state.token, body: { items: [{ productId: 2, quantity: 1 }] } });
+      append('out-recover', `${Math.round((performance.now() - start) / 1000)} s: ` + line(r));
+      if (r.status === 201) { append('out-recover', '<span class="s2">recovered: the circuit closed and orders go through</span>'); return; }
+      await sleep(3000);
+    }
+  });
+}
+
+function copyCmd(el) {
+  if (navigator.clipboard) navigator.clipboard.writeText(el.textContent);
+  else { // plain HTTP has no clipboard API
+    const t = document.createElement('textarea'); t.value = el.textContent; document.body.appendChild(t);
+    t.select(); document.execCommand('copy'); t.remove();
+  }
+  const old = el.style.borderColor; el.style.borderColor = 'var(--ok)'; setTimeout(() => el.style.borderColor = old, 600);
+}
+
+loadProducts();
+</script>
+</body>
+</html>

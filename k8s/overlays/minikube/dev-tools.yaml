@@ -1,0 +1,46 @@
+# Dashboards for the demo: Eureka, Zipkin, Mailpit and Prometheus behind the same ingress controller.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: dev-tools
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: eureka.192.168.49.2.nip.io
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: discovery-server, port: { number: 8761 } } } }
+    - host: zipkin.192.168.49.2.nip.io
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: zipkin, port: { number: 9411 } } } }
+    - host: mailpit.192.168.49.2.nip.io
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: mailpit, port: { number: 8025 } } } }
+    - host: prometheus.192.168.49.2.nip.io
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: prometheus, port: { number: 9090 } } } }
+---
+# The base policies only let the ingress controller reach the API gateway. This opens the dashboards too,
+# on their UI ports only. Databases, Kafka and the backend services stay unreachable from outside the namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-to-dev-tools
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app, operator: In, values: [discovery-server, zipkin, mailpit, prometheus] }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - port: 8761
+        - port: 9411
+        - port: 8025
+        - port: 9090

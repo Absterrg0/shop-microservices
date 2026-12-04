@@ -49,6 +49,12 @@ spring:
                     name: auth-service
                     fallbackUri: forward:/fallback/auth-service
 
+            # Public signing keys, so anyone can verify a token's signature.
+            - id: auth-jwks
+              uri: lb://auth-service
+              predicates:
+                - Path=/.well-known/jwks.json
+
             - id: product-service
               uri: lb://product-service
               predicates:

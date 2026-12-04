@@ -1,19 +1,18 @@
-# Single Eureka node. For HA run two or three peers that register with each other.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: discovery-server
+  name: inventory-service
   labels:
-    app: discovery-server
+    app: inventory-service
 spec:
-  replicas: 1
+  replicas: 2
   selector:
     matchLabels:
-      app: discovery-server
+      app: inventory-service
   template:
     metadata:
       labels:
-        app: discovery-server
+        app: inventory-service
         tier: backend
     spec:
       securityContext:
@@ -21,16 +20,29 @@ spec:
         runAsUser: 10001
         seccompProfile:
           type: RuntimeDefault
+      # Kubernetes would otherwise inject REDIS_PORT=tcp://..., KAFKA_PORT and similar for every Service,
+      # which collide with the variables the apps read.
+      enableServiceLinks: false
       terminationGracePeriodSeconds: 40
       containers:
         - name: app
-          image: ghcr.io/absterrg0/shop-microservices/discovery-server:latest
+          image: ghcr.io/absterrg0/shop-microservices/inventory-service:latest
           ports:
             - name: http
-              containerPort: 8761
+              containerPort: 8083
+          envFrom:
+            - configMapRef:
+                name: shop-config
           env:
-            - name: EUREKA_HOSTNAME
-              value: discovery-server
+            - name: DB_URL
+              value: jdbc:postgresql://postgres:5432/inventorydb
+            - name: DB_USERNAME
+              value: inventory_user
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: shop-secrets
+                  key: INVENTORY_DB_PASSWORD
           resources:
             requests:
               cpu: 100m
@@ -73,13 +85,13 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: discovery-server
+  name: inventory-service
   labels:
-    app: discovery-server
+    app: inventory-service
 spec:
   selector:
-    app: discovery-server
+    app: inventory-service
   ports:
     - name: http
-      port: 8761
+      port: 8083
       targetPort: http

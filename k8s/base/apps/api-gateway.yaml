@@ -1,18 +1,19 @@
+# The only service exposed outside the cluster (see ingress.yaml).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: product-service
+  name: api-gateway
   labels:
-    app: product-service
+    app: api-gateway
 spec:
   replicas: 2
   selector:
     matchLabels:
-      app: product-service
+      app: api-gateway
   template:
     metadata:
       labels:
-        app: product-service
+        app: api-gateway
         tier: backend
     spec:
       securityContext:
@@ -20,26 +21,22 @@ spec:
         runAsUser: 10001
         seccompProfile:
           type: RuntimeDefault
+      # Kubernetes would otherwise inject REDIS_PORT=tcp://..., KAFKA_PORT and similar for every Service,
+      # which collide with the variables the apps read.
+      enableServiceLinks: false
       terminationGracePeriodSeconds: 40
       containers:
         - name: app
-          image: ghcr.io/absterrg0/shop-microservices/product-service:latest
+          image: ghcr.io/absterrg0/shop-microservices/api-gateway:latest
           ports:
             - name: http
-              containerPort: 8082
+              containerPort: 8080
           envFrom:
             - configMapRef:
                 name: shop-config
           env:
-            - name: DB_URL
-              value: jdbc:postgresql://postgres:5432/productdb
-            - name: DB_USERNAME
-              value: product_user
-            - name: DB_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: shop-secrets
-                  key: PRODUCT_DB_PASSWORD
+            - name: REDIS_HOST
+              value: redis
           resources:
             requests:
               cpu: 100m
@@ -82,13 +79,13 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: product-service
+  name: api-gateway
   labels:
-    app: product-service
+    app: api-gateway
 spec:
   selector:
-    app: product-service
+    app: api-gateway
   ports:
     - name: http
-      port: 8082
+      port: 8080
       targetPort: http

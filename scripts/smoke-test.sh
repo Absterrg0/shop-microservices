@@ -5,6 +5,8 @@
 #   ./scripts/smoke-test.sh            # functional checks
 #   ./scripts/smoke-test.sh --chaos    # also stops inventory-service to exercise the circuit breaker
 #
+# Against minikube, scripts/minikube-smoke-test.sh sets the URLs and the chaos commands below.
+#
 # Needs curl and jq.
 set -euo pipefail
 
@@ -13,6 +15,8 @@ MAILPIT=${MAILPIT_URL:-http://localhost:8025}
 ADMIN_USER=${ADMIN_USERNAME:-admin}
 ADMIN_PASS=${ADMIN_PASSWORD:-admin-dev-password}
 CHAOS=${1:-}
+STOP_INVENTORY=${STOP_INVENTORY:-docker compose stop inventory-service}
+START_INVENTORY=${START_INVENTORY:-docker compose start inventory-service}
 
 TMP=$(mktemp)
 trap 'rm -f "$TMP"' EXIT
@@ -159,7 +163,7 @@ done
 
 if [[ $CHAOS == "--chaos" ]]; then
   section "Resilience: inventory-service down"
-  docker compose stop inventory-service >/dev/null
+  bash -c "$STOP_INVENTORY" >/dev/null
   pass "inventory-service stopped"
   sleep 2
   for i in $(seq 1 6); do
@@ -169,7 +173,7 @@ if [[ $CHAOS == "--chaos" ]]; then
     printf '        attempt %d: 503 in %ss, detail: %s\n' "$i" $((SECONDS - START)) "$(jq -r .detail <<<"$RESP")"
   done
   pass "order-service answers 503 with a problem detail instead of hanging"
-  docker compose start inventory-service >/dev/null
+  bash -c "$START_INVENTORY" >/dev/null
   pass "inventory-service restarted"
   recovered() {
     call POST /api/orders "$ALICE_TOKEN" '{"items":[{"productId":2,"quantity":1}]}'

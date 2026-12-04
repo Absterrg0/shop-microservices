@@ -1,18 +1,18 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: inventory-service
+  name: auth-service
   labels:
-    app: inventory-service
+    app: auth-service
 spec:
   replicas: 2
   selector:
     matchLabels:
-      app: inventory-service
+      app: auth-service
   template:
     metadata:
       labels:
-        app: inventory-service
+        app: auth-service
         tier: backend
     spec:
       securityContext:
@@ -20,26 +20,44 @@ spec:
         runAsUser: 10001
         seccompProfile:
           type: RuntimeDefault
+      # Kubernetes would otherwise inject REDIS_PORT=tcp://..., KAFKA_PORT and similar for every Service,
+      # which collide with the variables the apps read.
+      enableServiceLinks: false
       terminationGracePeriodSeconds: 40
       containers:
         - name: app
-          image: ghcr.io/absterrg0/shop-microservices/inventory-service:latest
+          image: ghcr.io/absterrg0/shop-microservices/auth-service:latest
           ports:
             - name: http
-              containerPort: 8083
+              containerPort: 8081
           envFrom:
             - configMapRef:
                 name: shop-config
           env:
             - name: DB_URL
-              value: jdbc:postgresql://postgres:5432/inventorydb
+              value: jdbc:postgresql://postgres:5432/authdb
             - name: DB_USERNAME
-              value: inventory_user
+              value: auth_user
             - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: shop-secrets
-                  key: INVENTORY_DB_PASSWORD
+                  key: AUTH_DB_PASSWORD
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: shop-secrets
+                  key: ADMIN_PASSWORD
+            - name: ORDER_SERVICE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: shop-secrets
+                  key: ORDER_SERVICE_CLIENT_SECRET
+            # Both replicas sign with the same key pair, so either can validate the other's tokens.
+            - name: APP_JWT_PRIVATE_KEY_LOCATION
+              value: file:/etc/jwt/jwt-private.pem
+            - name: APP_JWT_PUBLIC_KEY_LOCATION
+              value: file:/etc/jwt/jwt-public.pem
           resources:
             requests:
               cpu: 100m
@@ -75,20 +93,26 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: jwt-keys
+              mountPath: /etc/jwt
+              readOnly: true
       volumes:
         - name: tmp
           emptyDir: {}
+        - name: jwt-keys
+          secret:
+            secretName: jwt-keys
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: inventory-service
+  name: auth-service
   labels:
-    app: inventory-service
+    app: auth-service
 spec:
   selector:
-    app: inventory-service
+    app: auth-service
   ports:
     - name: http
-      port: 8083
+      port: 8081
       targetPort: http

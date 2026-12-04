@@ -26,6 +26,9 @@ public class GatewaySecurityConfig {
                         .pathMatchers("/fallback/**").permitAll()
                         .pathMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/products", "/api/products/**").permitAll()
+                        // The static demo page and the public signing keys.
+                        .pathMatchers(HttpMethod.GET, "/", "/index.html", "/favicon.ico",
+                                "/.well-known/jwks.json").permitAll()
                         .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> { }))

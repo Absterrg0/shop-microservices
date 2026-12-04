@@ -1,5 +1,7 @@
-# Deploy:  ./scripts/generate-jwt-keys.sh k8s && cp k8s/secrets.env.example k8s/secrets.env  (edit it)
-#          kubectl apply -k k8s
+# Production base. Deploy:
+#   ./scripts/generate-jwt-keys.sh k8s/base && cp k8s/base/secrets.env.example k8s/base/secrets.env  (edit it)
+#   kubectl apply -k k8s/base
+# For a local cluster use ../overlays/minikube instead.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: shop

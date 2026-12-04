@@ -1,19 +1,19 @@
-# Replicas join one consumer group, so Kafka splits the partitions between them.
+# Replicas share the outbox safely: the relay locks rows with FOR UPDATE SKIP LOCKED.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: notification-service
+  name: order-service
   labels:
-    app: notification-service
+    app: order-service
 spec:
   replicas: 2
   selector:
     matchLabels:
-      app: notification-service
+      app: order-service
   template:
     metadata:
       labels:
-        app: notification-service
+        app: order-service
         tier: backend
     spec:
       securityContext:
@@ -21,30 +21,36 @@ spec:
         runAsUser: 10001
         seccompProfile:
           type: RuntimeDefault
+      # Kubernetes would otherwise inject REDIS_PORT=tcp://..., KAFKA_PORT and similar for every Service,
+      # which collide with the variables the apps read.
+      enableServiceLinks: false
       terminationGracePeriodSeconds: 40
       containers:
         - name: app
-          image: ghcr.io/absterrg0/shop-microservices/notification-service:latest
+          image: ghcr.io/absterrg0/shop-microservices/order-service:latest
           ports:
             - name: http
-              containerPort: 8085
+              containerPort: 8084
           envFrom:
             - configMapRef:
                 name: shop-config
           env:
             - name: DB_URL
-              value: jdbc:postgresql://postgres:5432/notificationdb
+              value: jdbc:postgresql://postgres:5432/orderdb
             - name: DB_USERNAME
-              value: notification_user
+              value: order_user
             - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: shop-secrets
-                  key: NOTIFICATION_DB_PASSWORD
-            - name: MAIL_HOST
-              value: mailpit
-            - name: MAIL_PORT
-              value: "1025"
+                  key: ORDER_DB_PASSWORD
+            - name: AUTH_TOKEN_URI
+              value: http://auth-service:8081/oauth2/token
+            - name: ORDER_SERVICE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: shop-secrets
+                  key: ORDER_SERVICE_CLIENT_SECRET
           resources:
             requests:
               cpu: 100m
@@ -87,13 +93,13 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: notification-service
+  name: order-service
   labels:
-    app: notification-service
+    app: order-service
 spec:
   selector:
-    app: notification-service
+    app: order-service
   ports:
     - name: http
-      port: 8085
+      port: 8084
       targetPort: http

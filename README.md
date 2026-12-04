@@ -113,7 +113,7 @@ The order of the Resilience4j annotations matters. Retry is the outer layer, the
 
 - **Container images.** One multi-stage [Dockerfile](Dockerfile) builds any service (`--build-arg SERVICE=order-service`). It caches Maven dependencies, splits the Spring Boot jar into layers so a code change rebuilds only the small application layer, and runs on a JRE image as UID 10001 with `MaxRAMPercentage=75`.
 - **Docker Compose.** [docker-compose.yml](docker-compose.yml) runs everything: the seven services, Postgres, Kafka (KRaft, no ZooKeeper), Redis, Zipkin, Mailpit and Prometheus. Health checks and `depends_on` conditions start things in order.
-- **Kubernetes.** [k8s/](k8s) is a Kustomize setup: Deployments with two replicas, startup, readiness and liveness probes, resource requests and limits, a `preStop` delay for graceful shutdown, HorizontalPodAutoscalers for the gateway, order and product services, a PodDisruptionBudget, NetworkPolicies, an Ingress with TLS, and dev-grade StatefulSets for Postgres and Kafka.
+- **Kubernetes.** [k8s/base](k8s/base) is a Kustomize setup: Deployments with two replicas, startup, readiness and liveness probes, resource requests and limits, a `preStop` delay for graceful shutdown, HorizontalPodAutoscalers for the gateway, order and product services, a PodDisruptionBudget, NetworkPolicies, an Ingress with TLS, and dev-grade StatefulSets for Postgres and Kafka.
 - **CI.** [.github/workflows/ci.yml](.github/workflows/ci.yml) builds and runs the unit tests on every push and pull request. On `main` it builds the seven images and pushes them to GitHub Container Registry as `ghcr.io/<owner>/shop-microservices/<service>:<sha>` and `:latest`.
 - **Configuration.** Services follow twelve-factor config: defaults in `application.yml`, overrides from environment variables.
 
@@ -204,16 +204,45 @@ Errors use `application/problem+json` (RFC 9457) everywhere, for example:
   "detail": "Insufficient stock: product 3 (requested 20, available 15).", "instance": "/api/orders" }
 ```
 
+## Running on minikube
+
+[k8s/overlays/minikube](k8s/overlays/minikube) runs the same manifests on a laptop:
+- It uses locally built images and one replica of each service.
+- Calico enforces the network policies.
+- A TLS ingress serves `nip.io` hostnames, so you don't edit `/etc/hosts`.
+- It adds Prometheus and ingresses for the dashboards.
+
+Requirements: Docker, minikube, kubectl, openssl, and about 7 GB of free RAM.
+
+```bash
+./scripts/minikube-up.sh                  # start minikube, create secrets, build and load images, deploy, wait
+export KUBECONFIG=~/.kube/minikube.yaml   # fish: set -x KUBECONFIG ~/.kube/minikube.yaml
+./scripts/minikube-smoke-test.sh --chaos  # the smoke test through the ingress
+```
+
+The script keeps minikube's credentials in `~/.kube/minikube.yaml`, so your default kubectl context does not change. It writes random passwords to `k8s/base/secrets.env` and prints the admin password at the end.
+
+| URL | What |
+| --- | --- |
+| http://shop.192.168.49.2.nip.io | Demo page with a button for each technical area |
+| http://shop.192.168.49.2.nip.io/api/products | API through the ingress (also over HTTPS with a self-signed certificate) |
+| http://eureka.192.168.49.2.nip.io | Eureka |
+| http://zipkin.192.168.49.2.nip.io/zipkin/ | Zipkin |
+| http://mailpit.192.168.49.2.nip.io | Mailpit |
+| http://prometheus.192.168.49.2.nip.io | Prometheus |
+
+Run `minikube dashboard` to open the Kubernetes dashboard. `minikube stop` pauses the cluster and keeps its data. `minikube delete` removes it.
+
 ## Deploying to Kubernetes
 
 ```bash
-./scripts/generate-jwt-keys.sh k8s            # k8s/jwt-private.pem and k8s/jwt-public.pem (gitignored)
-cp k8s/secrets.env.example k8s/secrets.env    # set real passwords (gitignored)
-kubectl apply -k k8s
+./scripts/generate-jwt-keys.sh k8s/base                    # k8s/base/jwt-*.pem (gitignored)
+cp k8s/base/secrets.env.example k8s/base/secrets.env      # set real passwords (gitignored)
+kubectl apply -k k8s/base
 kubectl -n shop get pods
 ```
 
-The manifests pull `ghcr.io/absterrg0/shop-microservices/<service>:latest`, which CI publishes. The packages are private while the repository is, so either make them public or add an `imagePullSecret`. Set the real hostname in [k8s/ingress.yaml](k8s/ingress.yaml) and `CORS_ALLOWED_ORIGINS` in [k8s/config.yaml](k8s/config.yaml).
+The manifests pull `ghcr.io/absterrg0/shop-microservices/<service>:latest`, which CI publishes. The packages are private while the repository is, so either make them public or add an `imagePullSecret`. Set the real hostname in [k8s/base/ingress.yaml](k8s/base/ingress.yaml) and `CORS_ALLOWED_ORIGINS` in [k8s/base/config.yaml](k8s/base/config.yaml).
 
 The Postgres, Kafka, Redis, Zipkin and Mailpit manifests are single-node and meant for development clusters. For production, replace them with managed services or operators (for example a managed Postgres per service, Strimzi or a managed Kafka with replication factor 3, and a real SMTP provider) and change only the connection settings.
 
@@ -229,8 +258,8 @@ inventory-service/      stock and reservations
 order-service/          orders, HTTP clients with Resilience4j, outbox relay
 notification-service/   Kafka consumer, email
 infra/                  Postgres init script, Prometheus config
-k8s/                    Kustomize manifests
-scripts/                smoke test, JWT key generation
+k8s/                    Kustomize manifests; overlays/minikube for local clusters
+scripts/                smoke test, JWT key generation, minikube deploy
 ```
 
 ## Known limits and next steps

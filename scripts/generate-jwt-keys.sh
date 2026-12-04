@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Generates the RSA key pair auth-service signs tokens with.
-#   ./scripts/generate-jwt-keys.sh k8s     -> k8s/jwt-private.pem, k8s/jwt-public.pem
+#   ./scripts/generate-jwt-keys.sh k8s/base  -> k8s/base/jwt-private.pem, k8s/base/jwt-public.pem
 # Never commit the private key; both files are gitignored.
 set -euo pipefail
 
