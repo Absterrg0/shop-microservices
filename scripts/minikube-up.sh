@@ -23,6 +23,25 @@ if ! minikube status >/dev/null 2>&1; then
     --addons=ingress,metrics-server,dashboard
 fi
 minikube update-context >/dev/null
+
+# Some cloud VM kernels lack the iptables "comment" match that kube-proxy, Calico and the hostPort plugin
+# use. nftables works on them, so switch those pieces to it. Ordinary laptops skip this.
+needs_nftables() {
+  ! minikube ssh -- 'sudo iptables -t nat -N SHOPPROBE 2>/dev/null; sudo iptables -t nat -A SHOPPROBE -m comment --comment probe -j RETURN 2>/dev/null; r=$?; sudo iptables -t nat -F SHOPPROBE; sudo iptables -t nat -X SHOPPROBE; exit $r' >/dev/null 2>&1
+}
+if needs_nftables; then
+  step "no iptables comment match in this kernel: switching kube-proxy and Calico to nftables"
+  kubectl -n kube-system get cm kube-proxy -o yaml | sed 's/^    mode: .*/    mode: nftables/' | kubectl apply -f - >/dev/null
+  kubectl -n kube-system rollout restart ds/kube-proxy >/dev/null
+  kubectl -n kube-system set env ds/calico-node FELIX_NFTABLESMODE=Enabled >/dev/null
+  # hostPorts go through the iptables-only portmap plugin. The public link reaches the ingress through its
+  # Service instead, so the controller does without them.
+  kubectl -n ingress-nginx patch deploy ingress-nginx-controller --type=json -p='[
+    {"op":"remove","path":"/spec/template/spec/containers/0/ports/0/hostPort"},
+    {"op":"remove","path":"/spec/template/spec/containers/0/ports/1/hostPort"}]' >/dev/null 2>&1 || true
+  kubectl -n kube-system rollout status ds/kube-proxy --timeout=3m
+  kubectl -n ingress-nginx rollout status deploy/ingress-nginx-controller --timeout=5m
+fi
 if [[ $(minikube ip) != "$IP" ]]; then
   echo "minikube runs on $(minikube ip), but the overlay expects $IP." >&2
   echo "Replace $IP in $OVERLAY/*.yaml and this script, then run it again." >&2
