@@ -154,11 +154,9 @@ call GET "/api/inventory/$PRODUCT_ID" "$ALICE_TOKEN" ""
 wait_for "OrderCancelled notification stored" 60 notified OrderCancelled
 
 section "Rate limiting at the gateway"
-LIMITED=0
-for _ in $(seq 1 30); do
-  call POST /api/auth/login "" '{"username":"nobody","password":"guess"}'
-  [[ $STATUS == 429 ]] && LIMITED=$((LIMITED + 1))
-done
+# All 30 at once, so the burst exceeds the limit even when each request takes a slow network round trip.
+LIMITED=$(seq 1 30 | xargs -P 30 -I{} curl -s -o /dev/null -w '%{http_code}\n' -X POST "$BASE/api/auth/login" \
+  -H 'Content-Type: application/json' -d '{"username":"nobody","password":"guess"}' | grep -c '^429$' || true)
 ((LIMITED > 0)) && pass "$LIMITED of 30 rapid login attempts got 429" || fail "no request was rate-limited"
 
 if [[ $CHAOS == "--chaos" ]]; then

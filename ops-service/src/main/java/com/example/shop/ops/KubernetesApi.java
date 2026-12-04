@@ -53,7 +53,8 @@ public class KubernetesApi {
     }
 
     public String getText(String path) {
-        return require().get().uri(path).accept(MediaType.TEXT_PLAIN).retrieve().body(String.class);
+        // The log endpoint answers text/plain but only accepts a wildcard Accept header.
+        return require().get().uri(path).accept(MediaType.ALL).retrieve().body(String.class);
     }
 
     public Map<String, Object> create(String path, Object body) {
