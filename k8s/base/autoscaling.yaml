@@ -16,6 +16,12 @@ spec:
         target:
           type: Utilization
           averageUtilization: 70
+  behavior:
+    # A JVM uses one or two cores while it starts, which reads as several hundred
+    # percent of the CPU request. Wait a minute before scaling up so startup spikes
+    # don't push every HPA to maxReplicas.
+    scaleUp:
+      stabilizationWindowSeconds: 60
 ---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
@@ -35,6 +41,12 @@ spec:
         target:
           type: Utilization
           averageUtilization: 70
+  behavior:
+    # A JVM uses one or two cores while it starts, which reads as several hundred
+    # percent of the CPU request. Wait a minute before scaling up so startup spikes
+    # don't push every HPA to maxReplicas.
+    scaleUp:
+      stabilizationWindowSeconds: 60
 ---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
@@ -54,6 +66,12 @@ spec:
         target:
           type: Utilization
           averageUtilization: 70
+  behavior:
+    # A JVM uses one or two cores while it starts, which reads as several hundred
+    # percent of the CPU request. Wait a minute before scaling up so startup spikes
+    # don't push every HPA to maxReplicas.
+    scaleUp:
+      stabilizationWindowSeconds: 60
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget

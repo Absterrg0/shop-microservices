@@ -1,4 +1,4 @@
-# Dashboards for the demo: Eureka, Zipkin, Mailpit and Prometheus behind the same ingress controller.
+# Dashboards for the demo: Eureka, Zipkin, Mailpit, Prometheus and Grafana behind the same ingress controller.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -22,6 +22,10 @@ spec:
       http:
         paths:
           - { path: /, pathType: Prefix, backend: { service: { name: prometheus, port: { number: 9090 } } } }
+    - host: grafana.192.168.49.2.nip.io
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: grafana, port: { number: 3000 } } } }
 ---
 # The base policies only let the ingress controller reach the API gateway. This opens the dashboards too,
 # on their UI ports only. Databases, Kafka and the backend services stay unreachable from outside the namespace.
@@ -32,7 +36,7 @@ metadata:
 spec:
   podSelector:
     matchExpressions:
-      - { key: app, operator: In, values: [discovery-server, zipkin, mailpit, prometheus] }
+      - { key: app, operator: In, values: [discovery-server, zipkin, mailpit, prometheus, grafana] }
   policyTypes: [Ingress]
   ingress:
     - from:
@@ -44,3 +48,4 @@ spec:
         - port: 9411
         - port: 8025
         - port: 9090
+        - port: 3000

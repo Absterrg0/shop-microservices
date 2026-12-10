@@ -7,6 +7,8 @@ namespace: shop
 resources:
   - ../../base
   - prometheus.yaml
+  - grafana.yaml
+  - ../../../infra/grafana
   - dev-tools.yaml
 
 # scripts/minikube-up.sh builds the images locally and loads them into minikube, so nothing is pulled.
@@ -48,6 +50,10 @@ patches:
       - op: replace
         path: /spec/minReplicas
         value: 1
+      # Keep scale-out small so the cluster fits in a laptop's memory.
+      - op: replace
+        path: /spec/maxReplicas
+        value: 2
   - path: ingress-patch.yaml
   - patch: |-
       apiVersion: v1

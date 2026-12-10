@@ -31,6 +31,11 @@ eureka:
     prefer-ip-address: true
 
 management:
+  metrics:
+    distribution:
+      # Histogram buckets so Prometheus and Grafana can compute p95/p99 latency.
+      percentiles-histogram:
+        http.server.requests: true
   endpoints:
     web:
       exposure:

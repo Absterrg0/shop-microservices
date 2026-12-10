@@ -112,7 +112,7 @@ The order of the Resilience4j annotations matters. Retry is the outer layer, the
 ### Deployment
 
 - **Container images.** One multi-stage [Dockerfile](Dockerfile) builds any service (`--build-arg SERVICE=order-service`). It caches Maven dependencies, splits the Spring Boot jar into layers so a code change rebuilds only the small application layer, and runs on a JRE image as UID 10001 with `MaxRAMPercentage=75`.
-- **Docker Compose.** [docker-compose.yml](docker-compose.yml) runs everything: the seven services, Postgres, Kafka (KRaft, no ZooKeeper), Redis, Zipkin, Mailpit and Prometheus. Health checks and `depends_on` conditions start things in order.
+- **Docker Compose.** [docker-compose.yml](docker-compose.yml) runs everything: the seven services, Postgres, Kafka (KRaft, no ZooKeeper), Redis, Zipkin, Mailpit, Prometheus and Grafana. Health checks and `depends_on` conditions start things in order.
 - **Kubernetes.** [k8s/base](k8s/base) is a Kustomize setup: Deployments with two replicas, startup, readiness and liveness probes, resource requests and limits, a `preStop` delay for graceful shutdown, HorizontalPodAutoscalers for the gateway, order and product services, a PodDisruptionBudget, NetworkPolicies, an Ingress with TLS, and dev-grade StatefulSets for Postgres and Kafka.
 - **CI.** [.github/workflows/ci.yml](.github/workflows/ci.yml) builds and runs the unit tests on every push and pull request. On `main` it builds the seven images and pushes them to GitHub Container Registry as `ghcr.io/<owner>/shop-microservices/<service>:<sha>` and `:latest`.
 - **Configuration.** Services follow twelve-factor config: defaults in `application.yml`, overrides from environment variables.
@@ -120,7 +120,8 @@ The order of the Resilience4j annotations matters. Retry is the outer layer, the
 ### Observability
 
 - Logs carry trace and span ids. Micrometer Tracing propagates W3C trace context across HTTP calls (gateway to order-service to product and inventory) and from the outbox relay through Kafka to notification-service, and reports spans to Zipkin (http://localhost:9411). The outbox starts a new trace, because the relay publishes from a scheduled job rather than from the original request.
-- Every service exposes Prometheus metrics at `/actuator/prometheus`: HTTP latency, JVM, connection pools, Kafka, circuit breaker states, and `outbox.pending`. Prometheus (http://localhost:9090) finds the targets through Eureka.
+- Every service exposes Prometheus metrics at `/actuator/prometheus`: HTTP latency, JVM, connection pools, Kafka, circuit breaker states, and `outbox.pending`. Prometheus (http://localhost:9090) finds the targets through Eureka. HTTP latency is recorded as a histogram, so p95 and p99 can be computed.
+- Grafana (http://localhost:3000) comes with Prometheus as its data source and a "Shop overview" dashboard: instances up, request rate, 5xx share, p95 latency per service, circuit breaker states, outbox backlog, JVM heap and connection pools. Anyone can view it; the admin login is `admin` with `ADMIN_PASSWORD` from `.env`.
 - Health endpoints: `/actuator/health/liveness` and `/actuator/health/readiness`. order-service also reports its circuit breakers in `/actuator/health`.
 
 ## Running locally
@@ -140,6 +141,7 @@ docker compose ps             # wait until every service is healthy
 | http://localhost:9411 | Zipkin traces |
 | http://localhost:8025 | Mailpit inbox (order emails) |
 | http://localhost:9090 | Prometheus |
+| http://localhost:3000 | Grafana (dashboard opens on the home page) |
 
 ### Smoke test
 
@@ -210,7 +212,8 @@ Errors use `application/problem+json` (RFC 9457) everywhere, for example:
 - It uses locally built images and one replica of each service.
 - Calico enforces the network policies.
 - A TLS ingress serves `nip.io` hostnames, so you don't edit `/etc/hosts`.
-- It adds Prometheus and ingresses for the dashboards.
+- It adds Prometheus, Grafana and ingresses for the dashboards.
+- The autoscalers go from 1 to at most 2 replicas, so the cluster fits in laptop memory.
 
 Requirements: Docker, minikube, kubectl, openssl, and about 7 GB of free RAM.
 
@@ -230,8 +233,18 @@ The script keeps minikube's credentials in `~/.kube/minikube.yaml`, so your defa
 | http://zipkin.192.168.49.2.nip.io/zipkin/ | Zipkin |
 | http://mailpit.192.168.49.2.nip.io | Mailpit |
 | http://prometheus.192.168.49.2.nip.io | Prometheus |
+| http://grafana.192.168.49.2.nip.io | Grafana (admin password is `ADMIN_PASSWORD` in `k8s/base/secrets.env`) |
 
 Run `minikube dashboard` to open the Kubernetes dashboard. `minikube stop` pauses the cluster and keeps its data. `minikube delete` removes it.
+
+### Things that trip people up
+
+- Run Docker Compose or minikube, not both. Each needs 3 to 5 GB of RAM. Stop one (`docker compose down` or `minikube stop`) before starting the other.
+- The `nip.io` URLs work only on the machine running minikube. nip.io is just DNS that maps the name to `192.168.49.2`, minikube's private address.
+- `minikube status` reports `kubeconfig: Misconfigured`. That is expected, because the script keeps its credentials in `~/.kube/minikube.yaml`. Run `minikube update-context` if you want minikube in your default kubectl config too.
+- For about 30 seconds after a deploy or restart, the gateway can answer 503 while services register with Eureka. Wait and retry.
+- A service may restart once or twice on the first start if it comes up before Postgres or Kafka is ready. Kubernetes and Compose restart it, and it settles on its own.
+- Bind mounts carry the `:z` flag so they work on SELinux systems such as Fedora.
 
 ## Deploying to Kubernetes
 
@@ -257,7 +270,7 @@ product-service/        catalog
 inventory-service/      stock and reservations
 order-service/          orders, HTTP clients with Resilience4j, outbox relay
 notification-service/   Kafka consumer, email
-infra/                  Postgres init script, Prometheus config
+infra/                  Postgres init script, Prometheus config, Grafana data source and dashboard
 k8s/                    Kustomize manifests; overlays/minikube for local clusters
 scripts/                smoke test, JWT key generation, minikube deploy
 ```

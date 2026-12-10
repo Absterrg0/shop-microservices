@@ -1,0 +1,9 @@
+# Loads every dashboard JSON in /etc/grafana/dashboards into the "Shop" folder.
+apiVersion: 1
+providers:
+  - name: shop
+    folder: Shop
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards
